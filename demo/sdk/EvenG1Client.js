@@ -5,13 +5,22 @@ function assertArmSide(side) {
     }
 }
 export class EvenG1Client {
+    writeMode;
     arms = {};
     listeners = new Map();
     ackWaiters = {};
     txQueue = Promise.resolve();
+    activeDisplayCleanup = null;
     heartbeatTimer = null;
     textSeq = 0;
     heartbeatSeq = 0;
+    constructor(options = {}) {
+        const mode = options.writeMode ?? 'withoutResponse';
+        if (mode !== 'withoutResponse' && mode !== 'withResponse') {
+            throw new RangeError(`Invalid writeMode: ${String(mode)}. Expected 'withoutResponse' or 'withResponse'.`);
+        }
+        this.writeMode = mode;
+    }
     // --- Connection State & Events ---
     get connectionState() {
         const left = Boolean(this.arms.left?.device.gatt?.connected);
@@ -96,6 +105,7 @@ export class EvenG1Client {
         return this.connectionState;
     }
     disconnect() {
+        this.clearActiveDisplay();
         this.stopHeartbeat();
         for (const side of ['left', 'right']) {
             this.detachArm(side, true);
@@ -162,8 +172,14 @@ export class EvenG1Client {
         delete this.arms[side];
     }
     // --- Display Strategies ---
+    clearActiveDisplay() {
+        const cleanup = this.activeDisplayCleanup;
+        this.activeDisplayCleanup = null;
+        cleanup?.();
+    }
     /** Displays a single static screen of wrapped text (truncated to 1 page). */
     async showStaticText(text, options = {}) {
+        this.clearActiveDisplay();
         const { mode = 'static', charsPerLine = 40, linesPerPage = 5 } = options;
         const page = paginateLines(wrapLines(text, charsPerLine), linesPerPage)[0];
         await this.sendTextPage(page, mode, 1, 1);
@@ -173,6 +189,7 @@ export class EvenG1Client {
      * When `bindTouchNavigation` is true, uses 0x51 mode so left/right single taps turn pages.
      */
     async showPaginatedText(text, options = {}) {
+        this.clearActiveDisplay();
         const { charsPerLine = 40, linesPerPage = 5, bindTouchNavigation = true, } = options;
         const pages = paginateLines(wrapLines(text, charsPerLine), linesPerPage);
         const mode = bindTouchNavigation ? 'interactive' : 'static';
@@ -195,6 +212,14 @@ export class EvenG1Client {
                 }
             });
         }
+        const destroy = () => {
+            unsubscribeTap?.();
+            unsubscribeTap = null;
+            if (this.activeDisplayCleanup === destroy) {
+                this.activeDisplayCleanup = null;
+            }
+        };
+        this.activeDisplayCleanup = destroy;
         return {
             get currentPage() { return currentIndex + 1; },
             get totalPages() { return pages.length; },
@@ -205,16 +230,14 @@ export class EvenG1Client {
                     return Promise.resolve();
                 return render(Math.floor(pageIndex));
             },
-            destroy: () => {
-                unsubscribeTap?.();
-                unsubscribeTap = null;
-            },
+            destroy,
         };
     }
     /**
      * Teleprompter-style scrolling: shifts a 5-line sliding window down by 1 line per interval.
      */
     async showScrollingText(text, options = {}) {
+        this.clearActiveDisplay();
         const { charsPerLine = 40, linesPerPage = 5, lineIntervalMs = 1400, loop = false, } = options;
         const safeLinesPerPage = Number.isFinite(linesPerPage) && linesPerPage >= 1 ? Math.floor(linesPerPage) : 5;
         const safeIntervalMs = Number.isFinite(lineIntervalMs)
@@ -227,12 +250,23 @@ export class EvenG1Client {
         let stopped = false;
         let inFlight = false;
         let timer = null;
+        const stopTimer = () => {
+            stopped = true;
+            if (timer) {
+                clearInterval(timer);
+                timer = null;
+            }
+            if (this.activeDisplayCleanup === stopTimer) {
+                this.activeDisplayCleanup = null;
+            }
+        };
         const renderWindow = async () => {
             const slice = lines.slice(offset, offset + safeLinesPerPage).join('\n');
             await this.sendTextPage(slice, 'streaming', 1, 1);
         };
         await renderWindow();
         if (maxOffset > 0) {
+            this.activeDisplayCleanup = stopTimer;
             timer = setInterval(() => {
                 if (paused || stopped || inFlight)
                     return;
@@ -243,10 +277,7 @@ export class EvenG1Client {
                     offset = 0;
                 }
                 else {
-                    if (timer) {
-                        clearInterval(timer);
-                        timer = null;
-                    }
+                    stopTimer();
                     return;
                 }
                 inFlight = true;
@@ -262,16 +293,14 @@ export class EvenG1Client {
             pause: () => { paused = true; },
             resume: () => { paused = false; },
             stop: async (clear = false) => {
-                stopped = true;
-                if (timer)
-                    clearInterval(timer);
-                timer = null;
+                stopTimer();
                 if (clear)
                     await this.clearScreen();
             },
         };
     }
     async clearScreen() {
+        this.clearActiveDisplay();
         await this.enqueueTx(() => this.sendBothArms(buildClearPacket()));
     }
     /** Sets display brightness (0-42) or enables auto-brightness (right arm command). */
@@ -325,7 +354,12 @@ export class EvenG1Client {
         const arm = this.arms[side];
         if (!arm?.device.gatt?.connected)
             return;
-        await arm.tx.writeValueWithoutResponse(data);
+        if (this.writeMode === 'withResponse') {
+            await arm.tx.writeValueWithResponse(data);
+        }
+        else {
+            await arm.tx.writeValueWithoutResponse(data);
+        }
     }
     waitForAck(side, expectedOpcode, timeoutMs) {
         const existing = this.ackWaiters[side];

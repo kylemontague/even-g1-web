@@ -15,7 +15,9 @@ import {
 } from './protocol.js';
 import type {
   ArmSide,
+  BleWriteMode,
   ConnectionState,
+  EvenG1ClientOptions,
   G1EventMap,
   PageController,
   PaginatedTextOptions,
@@ -47,14 +49,26 @@ function assertArmSide(side: ArmSide): void {
 }
 
 export class EvenG1Client {
+  private readonly writeMode: BleWriteMode;
   private arms: Partial<Record<ArmSide, ArmConnection>> = {};
   private listeners = new Map<keyof G1EventMap, Set<Listener<any>>>();
   private ackWaiters: Partial<Record<ArmSide, AckWaiter>> = {};
   private txQueue: Promise<void> = Promise.resolve();
 
+  private activeDisplayCleanup: (() => void) | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private textSeq = 0;
   private heartbeatSeq = 0;
+
+  constructor(options: EvenG1ClientOptions = {}) {
+    const mode = options.writeMode ?? 'withoutResponse';
+    if (mode !== 'withoutResponse' && mode !== 'withResponse') {
+      throw new RangeError(
+        `Invalid writeMode: ${String(mode)}. Expected 'withoutResponse' or 'withResponse'.`,
+      );
+    }
+    this.writeMode = mode;
+  }
 
   // --- Connection State & Events ---
 
@@ -148,6 +162,7 @@ export class EvenG1Client {
   }
 
   disconnect(): void {
+    this.clearActiveDisplay();
     this.stopHeartbeat();
     for (const side of ['left', 'right'] as const) {
       this.detachArm(side, true);
@@ -222,8 +237,15 @@ export class EvenG1Client {
 
   // --- Display Strategies ---
 
+  private clearActiveDisplay(): void {
+    const cleanup = this.activeDisplayCleanup;
+    this.activeDisplayCleanup = null;
+    cleanup?.();
+  }
+
   /** Displays a single static screen of wrapped text (truncated to 1 page). */
   async showStaticText(text: string, options: StaticTextOptions = {}): Promise<void> {
+    this.clearActiveDisplay();
     const { mode = 'static', charsPerLine = 40, linesPerPage = 5 } = options;
     const page = paginateLines(wrapLines(text, charsPerLine), linesPerPage)[0];
     await this.sendTextPage(page, mode, 1, 1);
@@ -237,6 +259,8 @@ export class EvenG1Client {
     text: string,
     options: PaginatedTextOptions = {},
   ): Promise<PageController> {
+    this.clearActiveDisplay();
+
     const {
       charsPerLine = 40,
       linesPerPage = 5,
@@ -267,6 +291,15 @@ export class EvenG1Client {
       });
     }
 
+    const destroy = () => {
+      unsubscribeTap?.();
+      unsubscribeTap = null;
+      if (this.activeDisplayCleanup === destroy) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+    this.activeDisplayCleanup = destroy;
+
     return {
       get currentPage() { return currentIndex + 1; },
       get totalPages() { return pages.length; },
@@ -276,10 +309,7 @@ export class EvenG1Client {
         if (!Number.isFinite(pageIndex)) return Promise.resolve();
         return render(Math.floor(pageIndex));
       },
-      destroy: () => {
-        unsubscribeTap?.();
-        unsubscribeTap = null;
-      },
+      destroy,
     };
   }
 
@@ -290,6 +320,8 @@ export class EvenG1Client {
     text: string,
     options: ScrollingTextOptions = {},
   ): Promise<ScrollController> {
+    this.clearActiveDisplay();
+
     const {
       charsPerLine = 40,
       linesPerPage = 5,
@@ -311,6 +343,17 @@ export class EvenG1Client {
     let inFlight = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
+    const stopTimer = () => {
+      stopped = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (this.activeDisplayCleanup === stopTimer) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+
     const renderWindow = async () => {
       const slice = lines.slice(offset, offset + safeLinesPerPage).join('\n');
       await this.sendTextPage(slice, 'streaming', 1, 1);
@@ -319,6 +362,7 @@ export class EvenG1Client {
     await renderWindow();
 
     if (maxOffset > 0) {
+      this.activeDisplayCleanup = stopTimer;
       timer = setInterval(() => {
         if (paused || stopped || inFlight) return;
         if (offset < maxOffset) {
@@ -326,10 +370,7 @@ export class EvenG1Client {
         } else if (loop) {
           offset = 0;
         } else {
-          if (timer) {
-            clearInterval(timer);
-            timer = null;
-          }
+          stopTimer();
           return;
         }
         inFlight = true;
@@ -346,15 +387,14 @@ export class EvenG1Client {
       pause: () => { paused = true; },
       resume: () => { paused = false; },
       stop: async (clear = false) => {
-        stopped = true;
-        if (timer) clearInterval(timer);
-        timer = null;
+        stopTimer();
         if (clear) await this.clearScreen();
       },
     };
   }
 
   async clearScreen(): Promise<void> {
+    this.clearActiveDisplay();
     await this.enqueueTx(() => this.sendBothArms(buildClearPacket()));
   }
 
@@ -423,7 +463,11 @@ export class EvenG1Client {
   private async writeArm(side: ArmSide, data: Uint8Array): Promise<void> {
     const arm = this.arms[side];
     if (!arm?.device.gatt?.connected) return;
-    await arm.tx.writeValueWithoutResponse(data as BufferSource);
+    if (this.writeMode === 'withResponse') {
+      await arm.tx.writeValueWithResponse(data as BufferSource);
+    } else {
+      await arm.tx.writeValueWithoutResponse(data as BufferSource);
+    }
   }
 
   private waitForAck(side: ArmSide, expectedOpcode: number, timeoutMs: number): Promise<void> {

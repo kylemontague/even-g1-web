@@ -15,11 +15,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/OWNER/even-g1-web.git"
+    "url": "https://github.com/kylemontague/even-g1-web.git"
   },
-  "homepage": "https://github.com/OWNER/even-g1-web#readme",
+  "homepage": "https://github.com/kylemontague/even-g1-web#readme",
   "bugs": {
-    "url": "https://github.com/OWNER/even-g1-web/issues"
+    "url": "https://github.com/kylemontague/even-g1-web/issues"
   },
   "engines": {
     "node": ">=18"
@@ -31,6 +31,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "import": "./dist/protocol.js"
     }
   },
   "files": [
@@ -40,7 +44,9 @@
   "scripts": {
     "build": "tsc && npm run build:demo",
     "build:demo": "tsc -p tsconfig.json --outDir demo/sdk --declaration false",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "devDependencies": {
     "@types/web-bluetooth": "^0.0.22",

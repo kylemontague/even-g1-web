@@ -1,5 +1,16 @@
 export type ArmSide = 'left' | 'right';
 
+export type BleWriteMode = 'withoutResponse' | 'withResponse';
+
+export interface EvenG1ClientOptions {
+  /**
+   * GATT characteristic write mode for outbound NUS packets.
+   * - 'withoutResponse' (default): Fastest throughput via `writeValueWithoutResponse`.
+   * - 'withResponse': Fallback via `writeValueWithResponse` for host Bluetooth stacks that reject unacknowledged writes.
+   */
+  writeMode?: BleWriteMode;
+}
+
 export type ConnectionStatus = 'disconnected' | 'partial' | 'connected';
 
 export interface ConnectionState {

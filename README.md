@@ -4,8 +4,6 @@ Minimal, zero-dependency Web Bluetooth TypeScript SDK for **Even Realities G1** 
 
 `even-g1-web` abstracts dual-arm Nordic UART Service (NUS) BLE discovery, left-first ACK sequencing, 25-second keepalive heartbeats, UTF-8-safe multi-packet framing, and TouchBar/sensor decoding into a clean, typed browser API.
 
-> **Repository URL placeholder:** Replace `https://github.com/OWNER/even-g1-web` in `README.md`, `package.json`, and `index.html` with your published GitHub repository URL once created.
-
 ---
 
 ## Features
@@ -31,12 +29,12 @@ Minimal, zero-dependency Web Bluetooth TypeScript SDK for **Even Realities G1** 
 
 ### Option 1: Download from GitHub Releases
 
-Download the latest packaged build from the [GitHub Releases](https://github.com/OWNER/even-g1-web/releases/latest) page.
+Download the latest packaged build from the [GitHub Releases](https://github.com/kylemontague/even-g1-web/releases/latest) page.
 
 ### Option 2: Build from Source
 
 ```bash
-git clone https://github.com/OWNER/even-g1-web.git
+git clone https://github.com/kylemontague/even-g1-web.git
 cd even-g1-web
 npm install
 npm run build
@@ -125,6 +123,18 @@ await g1.clearScreen();
 g1.disconnect();
 ```
 
+If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
+
+```ts
+const g1 = new EvenG1Client({ writeMode: 'withResponse' });
+```
+
+You can also import protocol helpers and UUIDs directly via the `./protocol` subpath export:
+
+```ts
+import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/protocol';
+```
+
 ---
 
 ## API Reference
@@ -133,16 +143,17 @@ g1.disconnect();
 
 | Method / Property | Signature | Description |
 | :--- | :--- | :--- |
+| `constructor` | `new EvenG1Client(options?: EvenG1ClientOptions)` | Creates a client. Supports `writeMode?: 'withoutResponse' \| 'withResponse'` (default `'withoutResponse'`). |
 | `connectionState` | `get connectionState(): ConnectionState` | Current `{ left, right, status }` (`'disconnected' \| 'partial' \| 'connected'`). |
 | `on` | `on<K>(event: K, listener): () => void` | Subscribe to an event in `G1EventMap`. Returns an unsubscribe function. |
 | `off` | `off<K>(event: K, listener): void` | Unsubscribe a previously registered listener. |
 | `pairArm` | `pairArm(expectedSide: ArmSide): Promise<ArmSide>` | Opens the Web Bluetooth device picker (must run in a user gesture). Detects `_L_` / `_R_` from advertisement name, falling back to `expectedSide`. |
 | `reconnect` | `reconnect(): Promise<ConnectionState>` | Silently reconnects previously permitted G1 arms via `navigator.bluetooth.getDevices()`. |
-| `disconnect` | `disconnect(): void` | Stops the keepalive heartbeat, removes GATT listeners, and disconnects both arms. |
-| `showStaticText` | `showStaticText(text: string, options?: StaticTextOptions): Promise<void>` | Word-wraps `text` and displays page 1. Defaults: `mode: 'static'`, `charsPerLine: 40`, `linesPerPage: 5`. |
-| `showPaginatedText` | `showPaginatedText(text: string, options?: PaginatedTextOptions): Promise<PageController>` | Splits text into pages, displays page 1, and optionally binds left/right single taps to prev/next page. |
-| `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Streams a sliding 5-line teleprompter window at `lineIntervalMs` (default `1400ms`, min `100ms`). |
-| `clearScreen` | `clearScreen(): Promise<void>` | Sends the `0x18` clear/exit command to both connected arms. |
+| `disconnect` | `disconnect(): void` | Cleans up any active pager/scroller, stops the keepalive heartbeat, removes GATT listeners, and disconnects both arms. |
+| `showStaticText` | `showStaticText(text: string, options?: StaticTextOptions): Promise<void>` | Stops any prior active pager/scroller, word-wraps `text`, and displays page 1. Defaults: `mode: 'static'`, `charsPerLine: 40`, `linesPerPage: 5`. |
+| `showPaginatedText` | `showPaginatedText(text: string, options?: PaginatedTextOptions): Promise<PageController>` | Stops any prior active pager/scroller, splits text into pages, displays page 1, and optionally binds left/right single taps to prev/next page. |
+| `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Stops any prior active pager/scroller and streams a sliding 5-line teleprompter window at `lineIntervalMs` (default `1400ms`, min `100ms`). |
+| `clearScreen` | `clearScreen(): Promise<void>` | Cleans up any active pager/scroller and sends the `0x18` clear/exit command to both connected arms. |
 | `setBrightness` | `setBrightness(level: number, auto?: boolean): Promise<void>` | Sets display brightness (`0`–`42`) or enables auto-brightness on the right arm. |
 | `setSilentMode` | `setSilentMode(enabled: boolean): Promise<void>` | Toggles silent mode (`0x03`) on both connected arms. |
 | `requestBattery` | `requestBattery(side?: ArmSide): Promise<void>` | Queries battery percentage (`0x2C`, default `'right'`). Result arrives via `'battery'` event. |
@@ -177,7 +188,8 @@ g1.disconnect();
   - TX (write to glasses): `6e400002-b5a3-f393-e0a9-e50e24dcca9e`
   - RX (notify from glasses): `6e400003-b5a3-f393-e0a9-e50e24dcca9e`
 - **Dual-arm ordering & keepalive:** Text packets (`0x4E`, max 180 UTF-8 bytes per chunk, max 255 chunks per page) are written to the left arm first, waiting up to 150 ms for a matching `0x4E` ACK (`0xC9`/`0xCA`) before writing to the right arm. A `0x25` heartbeat is sent every 25 seconds because G1 firmware drops idle links after ~32 seconds.
-- **Write fallback:** `writeArm()` uses `writeValueWithoutResponse`. If a host Bluetooth stack rejects unacknowledged writes, update `writeArm()` in `src/EvenG1Client.ts` to use `writeValueWithResponse`.
+- **Write mode option:** `EvenG1Client` defaults to `writeMode: 'withoutResponse'`. Pass `new EvenG1Client({ writeMode: 'withResponse' })` if a host Bluetooth stack rejects unacknowledged writes.
+- **Automatic display session cleanup:** Calling `showStaticText()`, `showPaginatedText()`, `showScrollingText()`, `clearScreen()`, or `disconnect()` automatically tears down any previously active pager tap binding or teleprompter interval.
 
 ---
 
@@ -196,9 +208,10 @@ g1.disconnect();
 npm install
 npm run typecheck   # Type-check without emitting
 npm run build       # Compile ES modules + declarations to dist/ and browser bundle to demo/sdk/
+npm test            # Run zero-dependency node:test unit & mocked BLE suite
 ```
 
-[`index.html`](index.html) provides both a documentation landing page for **GitHub Pages** (Settings → Pages → Deploy from branch) and a **Live Web Bluetooth SDK Playground** powered by `demo/sdk/` (automatically updated by `npm run build`). Visitors on GitHub Pages—or locally via `npx serve .` / `python3 -m http.server` on `http://localhost`—can scan and pair their Even G1 arms, test `static`, `interactive`, `paginated`, and `scrolling` modes, adjust brightness/silent mode, and inspect real-time hardware events before integrating the SDK.
+[`index.html`](index.html) provides both a documentation landing page for **GitHub Pages** (`https://kylemontague.github.io/even-g1-web/`, via Settings → Pages → Deploy from branch) and a **Live Web Bluetooth SDK Playground** powered by `demo/sdk/` (automatically updated by `npm run build`). Visitors on GitHub Pages—or locally via `npx serve .` / `python3 -m http.server` on `http://localhost`—can scan and pair their Even G1 arms, test `static`, `interactive`, `paginated`, and `scrolling` modes, adjust brightness/silent mode, and inspect real-time hardware events before integrating the SDK.
 
 ## License
 
