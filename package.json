@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Zero-dependency Web Bluetooth TypeScript library for Even Realities G1 smart glasses.",
   "license": "MIT",
+  "author": "Kyle Montague",
   "keywords": [
     "even-g1",
     "even-realities",
@@ -37,7 +38,8 @@
     "src"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && npm run build:demo",
+    "build:demo": "tsc -p tsconfig.json --outDir demo/sdk --declaration false",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

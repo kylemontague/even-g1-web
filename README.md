@@ -195,10 +195,10 @@ g1.disconnect();
 ```bash
 npm install
 npm run typecheck   # Type-check without emitting
-npm run build       # Compile ES modules + declarations to dist/
+npm run build       # Compile ES modules + declarations to dist/ and browser bundle to demo/sdk/
 ```
 
-This repository also includes a self-contained [`index.html`](index.html) landing page designed for **GitHub Pages** (Settings → Pages → Deploy from branch).
+[`index.html`](index.html) provides both a documentation landing page for **GitHub Pages** (Settings → Pages → Deploy from branch) and a **Live Web Bluetooth SDK Playground** powered by `demo/sdk/` (automatically updated by `npm run build`). Visitors on GitHub Pages—or locally via `npx serve .` / `python3 -m http.server` on `http://localhost`—can scan and pair their Even G1 arms, test `static`, `interactive`, `paginated`, and `scrolling` modes, adjust brightness/silent mode, and inspect real-time hardware events before integrating the SDK.
 
 ## License
 

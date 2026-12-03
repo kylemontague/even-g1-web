@@ -25,6 +25,8 @@
       --surface-alt-dark: #16221d;
       --border-light: #d2ddd7;
       --border-dark: #25382f;
+      --input-border-light: #5c7066;
+      --input-border-dark: #4e6b5d;
       --text-light: #101915;
       --text-dark: #e8f3ee;
       --muted-light: #495d53;
@@ -44,6 +46,7 @@
       --surface: var(--surface-light);
       --surface-alt: var(--surface-alt-light);
       --border: var(--border-light);
+      --input-border: var(--input-border-light);
       --text: var(--text-light);
       --muted: var(--muted-light);
       --accent: var(--accent-light);
@@ -70,6 +73,7 @@
         --surface: var(--surface-dark);
         --surface-alt: var(--surface-alt-dark);
         --border: var(--border-dark);
+        --input-border: var(--input-border-dark);
         --text: var(--text-dark);
         --muted: var(--muted-dark);
         --accent: var(--accent-dark);
@@ -85,6 +89,7 @@
         --surface: light-dark(var(--surface-light), var(--surface-dark));
         --surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
         --border: light-dark(var(--border-light), var(--border-dark));
+        --input-border: light-dark(var(--input-border-light), var(--input-border-dark));
         --text: light-dark(var(--text-light), var(--text-dark));
         --muted: light-dark(var(--muted-light), var(--muted-dark));
         --accent: light-dark(var(--accent-light), var(--accent-dark));
@@ -780,6 +785,282 @@
       gap: 1rem;
     }
 
+    /* Live Web Bluetooth Playground */
+    .playground-shell {
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .status-banner {
+      margin: 0;
+      padding: 0.75rem 1rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    .status-banner[data-tone="warn"] {
+      border-color: var(--danger);
+    }
+
+    .arm-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: center;
+    }
+
+    .arm-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .arm-badge[data-connected="true"] {
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .pair-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .playground-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    .panel {
+      padding: 1.25rem;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .panel h3 {
+      font-size: 1.08rem;
+      margin-block-end: 0.85rem;
+    }
+
+    .g1-form {
+      display: grid;
+      gap: 1.1rem;
+    }
+
+    fieldset.control-group {
+      margin: 0;
+      padding: 0.9rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      min-inline-size: 0;
+    }
+
+    fieldset.control-group legend {
+      padding-inline: 0.35rem;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .radio-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+      gap: 0.55rem;
+      margin-block-start: 0.35rem;
+    }
+
+    .choice-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-block-size: 36px;
+      font-size: 0.93rem;
+    }
+
+    .choice-row input[type="radio"],
+    .choice-row input[type="checkbox"] {
+      inline-size: 1.15rem;
+      block-size: 1.15rem;
+      margin: 0;
+      flex: none;
+      cursor: pointer;
+    }
+
+    .choice-row label {
+      cursor: pointer;
+      padding-block: 0.25rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.35rem;
+    }
+
+    .field-label-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .field label {
+      font-weight: 600;
+      font-size: 0.93rem;
+    }
+
+    .field-hint {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.85rem;
+    }
+
+    textarea,
+    input[type="number"] {
+      font: inherit;
+      font-size: max(1rem, 1em);
+      color: var(--text);
+      background: var(--bg);
+      border: 1.5px solid var(--input-border);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.75rem;
+      min-block-size: 42px;
+      inline-size: 100%;
+    }
+
+    textarea {
+      resize: vertical;
+      line-height: 1.45;
+      font-family: var(--font-mono);
+    }
+
+    textarea:user-invalid,
+    input[type="number"]:user-invalid {
+      border-color: var(--danger);
+    }
+
+    .preset-row,
+    .form-actions,
+    .session-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    .session-bar {
+      padding: 0.75rem 0.9rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .session-bar[hidden] {
+      display: none;
+    }
+
+    .session-status {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-inline-start: auto;
+    }
+
+    .side-stack {
+      display: grid;
+      gap: 1.15rem;
+    }
+
+    .hw-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-block-start: 0.5rem;
+    }
+
+    .hw-row input[type="range"] {
+      flex: 1 1 150px;
+      min-block-size: 36px;
+    }
+
+    .hw-output {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      min-inline-size: 4.5ch;
+    }
+
+    .battery-readout {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-block-end: 0.55rem;
+    }
+
+    .log-header h4 {
+      margin: 0;
+      font-size: 0.96rem;
+    }
+
+    .event-log {
+      list-style: none;
+      margin: 0;
+      padding: 0.65rem 0.75rem;
+      max-block-size: 210px;
+      overflow-y: auto;
+      border-radius: var(--radius-sm);
+      background: var(--code-bg);
+      color: var(--code-text);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    .event-log li + li {
+      margin-block-start: 0.25rem;
+      border-block-start: 1px solid rgba(255, 255, 255, 0.08);
+      padding-block-start: 0.25rem;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       html {
         scroll-behavior: auto;
@@ -803,6 +1084,7 @@
       </a>
       <nav aria-label="Primary">
         <ul class="nav-list">
+          <li><a href="#playground">Live Demo</a></li>
           <li><a href="#overview">Overview</a></li>
           <li><a href="#quickstart">Quick Start</a></li>
           <li><a href="#api">API Reference</a></li>
@@ -824,7 +1106,10 @@
             left-first ACK sequencing, paginated TouchBar notes, teleprompter scrolling, and hardware events.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="https://github.com/OWNER/even-g1-web/releases/latest" rel="noopener noreferrer">
+            <a class="btn btn-primary" href="#playground">
+              Try Live with Your G1
+            </a>
+            <a class="btn" href="https://github.com/OWNER/even-g1-web/releases/latest" rel="noopener noreferrer">
               Download Latest Release
             </a>
             <a class="btn" href="#quickstart">Quick Start</a>
@@ -860,6 +1145,187 @@
       </div>
     </section>
 
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="overview" class="section">
       <div class="container">
         <div class="section-header">
@@ -883,6 +1349,187 @@
             <h3>Hardened Zero-Dep Core</h3>
             <p>Serialized GATT write queue, UTF-8 boundary-aware 180-byte packet chunking, bounded wrapping/pagination, and isolated listener dispatch.</p>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -974,6 +1621,187 @@ g1.on('battery', ({ side, percent }) =&gt; console.log(`${side}: ${percent}%`));
 await g1.setBrightness(24, false); // Level 0..42 or auto = true
 await g1.setSilentMode(true);
 await g1.requestBattery('right');</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
             </div>
           </div>
         </div>
@@ -1146,6 +1974,187 @@ await g1.requestBattery('right');</code></pre>
       </div>
     </section>
 
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="security" class="section">
       <div class="container">
         <div class="section-header">
@@ -1174,6 +2183,187 @@ await g1.requestBattery('right');</code></pre>
       </div>
     </section>
 
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section">
       <div class="container">
         <div class="release-banner">
@@ -1188,6 +2378,187 @@ await g1.requestBattery('right');</code></pre>
             <a class="btn" href="https://github.com/OWNER/even-g1-web" rel="noopener noreferrer">
               Repository
             </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="playground-heading">Try the SDK Live</h2>
+          <p>
+            Scan and pair your Even Realities G1 arms directly from this page, send text in any display mode,
+            adjust hardware settings, and watch real-time TouchBar &amp; sensor events.
+          </p>
+        </div>
+
+        <div class="playground-shell">
+          <p id="bt-support-banner" class="status-banner" role="status" aria-live="polite">
+            Serving over HTTPS (GitHub Pages) or <code>http://localhost</code> in Chrome or Edge enables live Web Bluetooth pairing.
+            Preview mode works in any browser.
+          </p>
+
+          <div class="status-bar">
+            <div class="arm-badges" aria-live="polite">
+              <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-right" data-connected="false">&#9675; Right Arm: Disconnected</span>
+              <span class="arm-badge" id="badge-status" data-connected="false">Status: disconnected</span>
+            </div>
+            <div class="pair-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-left">Pair Left Arm</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pair-right">Pair Right Arm</button>
+              <button type="button" class="btn btn-sm" id="btn-reconnect">Silent Reconnect</button>
+              <button type="button" class="btn btn-sm" id="btn-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="playground-grid">
+            <div class="panel">
+              <h3>Send Text &amp; Display Strategy</h3>
+              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                <fieldset class="control-group">
+                  <legend>Display mode</legend>
+                  <div class="radio-grid">
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                      <label for="mode-opt-static">Static (0x71)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                      <label for="mode-opt-interactive">Interactive (0x51)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                    </div>
+                    <div class="choice-row">
+                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="g1-text">Text to display</label>
+                    <div class="preset-row">
+                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                    </div>
+                  </div>
+                  <span id="g1-text-hint" class="field-hint">
+                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                  </span>
+                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+Double-tap either temple to clear the display.</textarea>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="g1-chars">Chars per line</label>
+                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                  </div>
+                  <div class="field">
+                    <label for="g1-lines">Lines per page</label>
+                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                  </div>
+                </div>
+
+                <fieldset class="control-group" id="opt-paginated" hidden>
+                  <legend>Paginated options</legend>
+                  <div class="choice-row">
+                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="control-group" id="opt-scrolling" hidden>
+                  <legend>Scrolling options</legend>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="g1-interval">Line interval (ms)</label>
+                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    </div>
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-loop" name="loop">
+                      <label for="g1-loop">Loop continuously</label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                </div>
+
+                <div class="session-bar" id="g1-session-controls" hidden>
+                  <div class="preset-row" id="g1-pager-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                  </div>
+                  <div class="preset-row" id="g1-scroller-bar" hidden>
+                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                  </div>
+                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                </div>
+              </form>
+            </div>
+
+            <div class="side-stack">
+              <div class="panel">
+                <h3>Mirrored G1 HUD &amp; Hardware Controls</h3>
+                <div class="hud-screen">
+                  <div class="hud-meta">
+                    <span id="live-hud-mode">PREVIEW: STATIC (0x71)</span>
+                    <span id="live-hud-page">PAGE 1/1</span>
+                  </div>
+                  <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                </div>
+
+                <fieldset class="control-group" style="margin-block-start: 1rem;">
+                  <legend>Hardware controls</legend>
+                  <div class="field">
+                    <label for="g1-brightness">Brightness (0&ndash;42)</label>
+                    <div class="hw-row">
+                      <input type="range" id="g1-brightness" name="brightness" min="0" max="42" value="21">
+                      <output for="g1-brightness" id="g1-brightness-val" class="hw-output">21 / 42</output>
+                      <button type="button" class="btn btn-sm" id="g1-apply-brightness">Apply Brightness</button>
+                    </div>
+                  </div>
+                  <div class="choice-row" style="margin-block-start: 0.35rem;">
+                    <input type="checkbox" id="g1-brightness-auto" name="brightnessAuto">
+                    <label for="g1-brightness-auto">Auto-brightness</label>
+                  </div>
+                  <div class="hw-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-silent" name="silentMode">
+                      <label for="g1-silent">Silent mode (0x03)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
+                    <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
+                    <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
+                    <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                </fieldset>
+              </div>
+
+              <div class="panel">
+                <div class="log-header">
+                  <h4>Live Event Log</h4>
+                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                </div>
+                <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
+                  <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
+                </ol>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1376,6 +2747,561 @@ await g1.requestBattery('right');</code></pre>
     });
 
     renderSim();
+  </script>
+
+  <script type="module">
+    import { EvenG1Client } from './demo/sdk/index.js';
+    import { wrapLines, paginateLines } from './demo/sdk/protocol.js';
+
+    const client = new EvenG1Client();
+
+    const bannerEl = document.getElementById('bt-support-banner');
+    const badgeLeft = document.getElementById('badge-left');
+    const badgeRight = document.getElementById('badge-right');
+    const badgeStatus = document.getElementById('badge-status');
+
+    const btnPairLeft = document.getElementById('btn-pair-left');
+    const btnPairRight = document.getElementById('btn-pair-right');
+    const btnReconnect = document.getElementById('btn-reconnect');
+    const btnDisconnect = document.getElementById('btn-disconnect');
+
+    const sendForm = document.getElementById('g1-send-form');
+    const textArea = document.getElementById('g1-text');
+    const charsInput = document.getElementById('g1-chars');
+    const linesInput = document.getElementById('g1-lines');
+    const optPaginated = document.getElementById('opt-paginated');
+    const optScrolling = document.getElementById('opt-scrolling');
+    const bindTouchInput = document.getElementById('g1-bind-touch');
+    const intervalInput = document.getElementById('g1-interval');
+    const loopInput = document.getElementById('g1-loop');
+    const clearScreenBtn = document.getElementById('g1-clear-btn');
+
+    const presetShortBtn = document.getElementById('preset-short');
+    const presetPagesBtn = document.getElementById('preset-pages');
+    const presetScrollBtn = document.getElementById('preset-scroll');
+
+    const sessionControls = document.getElementById('g1-session-controls');
+    const pagerBar = document.getElementById('g1-pager-bar');
+    const scrollerBar = document.getElementById('g1-scroller-bar');
+    const prevPageBtn = document.getElementById('g1-prev-page');
+    const nextPageBtn = document.getElementById('g1-next-page');
+    const unbindPagerBtn = document.getElementById('g1-unbind-pager');
+    const toggleScrollBtn = document.getElementById('g1-toggle-scroll');
+    const stopScrollBtn = document.getElementById('g1-stop-scroll');
+    const sessionStatus = document.getElementById('g1-session-status');
+
+    const liveHudMode = document.getElementById('live-hud-mode');
+    const liveHudPage = document.getElementById('live-hud-page');
+    const liveHudDisplay = document.getElementById('live-hud-display');
+
+    const brightnessRange = document.getElementById('g1-brightness');
+    const brightnessVal = document.getElementById('g1-brightness-val');
+    const brightnessAuto = document.getElementById('g1-brightness-auto');
+    const applyBrightnessBtn = document.getElementById('g1-apply-brightness');
+    const silentCheckbox = document.getElementById('g1-silent');
+    const applySilentBtn = document.getElementById('g1-apply-silent');
+    const battLeftBtn = document.getElementById('g1-batt-left-btn');
+    const battRightBtn = document.getElementById('g1-batt-right-btn');
+    const battLeftVal = document.getElementById('g1-batt-left-val');
+    const battRightVal = document.getElementById('g1-batt-right-val');
+
+    const eventLogEl = document.getElementById('g1-event-log');
+    const clearLogBtn = document.getElementById('g1-clear-log');
+
+    let activePager = null;
+    let activeScroller = null;
+    let previewPages = [''];
+    let previewPageIdx = 0;
+    let previewScrollLines = [];
+    let previewScrollOffset = 0;
+    let previewScrollTimer = null;
+    let previewScrollPaused = false;
+
+    function logEvent(label, detail) {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      const item = document.createElement('li');
+      item.textContent = detail ? `[${time}] ${label}: ${detail}` : `[${time}] ${label}`;
+      eventLogEl.prepend(item);
+      while (eventLogEl.children.length > 50) {
+        eventLogEl.removeChild(eventLogEl.lastElementChild);
+      }
+    }
+
+    function updateBrowserSupportBanner() {
+      if (!window.isSecureContext) {
+        bannerEl.dataset.tone = 'warn';
+        bannerEl.textContent =
+          'Web Bluetooth requires a secure context (https:// or http://localhost). Running in local HUD Preview mode.';
+        return;
+      }
+      if (!('bluetooth' in navigator) || !navigator.bluetooth) {
+        bannerEl.dataset.tone = 'warn';
+        bannerEl.textContent =
+          'Web Bluetooth is unavailable in this browser. Open this page in Chrome or Edge to pair G1 glasses, or test text layout below in Preview mode.';
+        return;
+      }
+      delete bannerEl.dataset.tone;
+      bannerEl.textContent =
+        'Web Bluetooth detected. Click Pair Left Arm and Pair Right Arm to connect your Even Realities G1 glasses.';
+    }
+
+    function updateConnectionUI(state) {
+      badgeLeft.dataset.connected = String(state.left);
+      badgeLeft.textContent = `${state.left ? '\u25cf' : '\u25cb'} Left Arm: ${state.left ? 'Connected' : 'Disconnected'}`;
+
+      badgeRight.dataset.connected = String(state.right);
+      badgeRight.textContent = `${state.right ? '\u25cf' : '\u25cb'} Right Arm: ${state.right ? 'Connected' : 'Disconnected'}`;
+
+      badgeStatus.dataset.connected = String(state.status !== 'disconnected');
+      badgeStatus.textContent = `Status: ${state.status}`;
+    }
+
+    function getSelectedMode() {
+      const checked = sendForm.querySelector('input[name="displayMode"]:checked');
+      return checked ? checked.value : 'static';
+    }
+
+    function getLayoutNumbers() {
+      const chars = Number(charsInput.value);
+      const lines = Number(linesInput.value);
+      return {
+        charsPerLine: Number.isFinite(chars) && chars >= 10 ? Math.min(60, Math.floor(chars)) : 40,
+        linesPerPage: Number.isFinite(lines) && lines >= 1 ? Math.min(5, Math.floor(lines)) : 5,
+      };
+    }
+
+    function updateModeFieldsets() {
+      const mode = getSelectedMode();
+      optPaginated.hidden = mode !== 'paginated';
+      optScrolling.hidden = mode !== 'scrolling';
+    }
+
+    function stopPreviewScroll() {
+      if (previewScrollTimer !== null) {
+        clearInterval(previewScrollTimer);
+        previewScrollTimer = null;
+      }
+    }
+
+    async function cleanupActiveSessions() {
+      stopPreviewScroll();
+      if (activePager) {
+        activePager.destroy();
+        activePager = null;
+      }
+      if (activeScroller) {
+        await activeScroller.stop(false);
+        activeScroller = null;
+      }
+      sessionControls.hidden = true;
+      pagerBar.hidden = true;
+      scrollerBar.hidden = true;
+      sessionStatus.textContent = '';
+    }
+
+    function renderHudMirrorFromInputs() {
+      if (activePager || activeScroller || previewScrollTimer !== null) return;
+      const mode = getSelectedMode();
+      const { charsPerLine, linesPerPage } = getLayoutNumbers();
+      const wrapped = wrapLines(textArea.value, charsPerLine);
+      const pages = paginateLines(wrapped, linesPerPage);
+      previewPages = pages;
+      previewPageIdx = Math.max(0, Math.min(pages.length - 1, previewPageIdx));
+
+      const connected = client.connectionState.status !== 'disconnected';
+      const prefix = connected ? 'LIVE' : 'PREVIEW';
+      const byteLabel =
+        mode === 'static'
+          ? 'STATIC (0x71)'
+          : mode === 'interactive'
+            ? 'INTERACTIVE (0x51)'
+            : mode === 'paginated'
+              ? 'PAGINATED (0x51)'
+              : 'SCROLLING (0x31)';
+
+      liveHudMode.textContent = `${prefix}: ${byteLabel}`;
+      if (mode === 'scrolling') {
+        const totalSteps = Math.max(1, wrapped.length - linesPerPage + 1);
+        liveHudPage.textContent = `LINE 1/${totalSteps}`;
+        liveHudDisplay.textContent = wrapped.slice(0, linesPerPage).join('\n');
+      } else if (mode === 'paginated') {
+        liveHudPage.textContent = `PAGE ${previewPageIdx + 1}/${pages.length}`;
+        liveHudDisplay.textContent = pages[previewPageIdx];
+      } else {
+        liveHudPage.textContent = 'PAGE 1/1';
+        liveHudDisplay.textContent = pages[0];
+      }
+    }
+
+    function syncPagerDisplay() {
+      const mode = 'PAGINATED (0x51)';
+      if (activePager) {
+        const idx = Math.max(0, Math.min(previewPages.length - 1, activePager.currentPage - 1));
+        liveHudMode.textContent = `LIVE: ${mode}`;
+        liveHudPage.textContent = `PAGE ${activePager.currentPage}/${activePager.totalPages}`;
+        liveHudDisplay.textContent = previewPages[idx] ?? '';
+        sessionStatus.textContent = `Page ${activePager.currentPage} of ${activePager.totalPages}`;
+      } else {
+        liveHudMode.textContent = `PREVIEW: ${mode}`;
+        liveHudPage.textContent = `PAGE ${previewPageIdx + 1}/${previewPages.length}`;
+        liveHudDisplay.textContent = previewPages[previewPageIdx] ?? '';
+        sessionStatus.textContent = `Preview page ${previewPageIdx + 1} of ${previewPages.length}`;
+      }
+    }
+
+    function syncScrollerDisplay(linesPerPage) {
+      const maxOffset = Math.max(0, previewScrollLines.length - linesPerPage);
+      const isPaused = activeScroller ? activeScroller.isPaused : previewScrollPaused;
+      const prefix = activeScroller ? 'LIVE' : 'PREVIEW';
+      liveHudMode.textContent = `${prefix}: SCROLLING (0x31)`;
+      liveHudPage.textContent = isPaused
+        ? `PAUSED ${previewScrollOffset + 1}/${maxOffset + 1}`
+        : `LINE ${previewScrollOffset + 1}/${maxOffset + 1}`;
+      liveHudDisplay.textContent = previewScrollLines
+        .slice(previewScrollOffset, previewScrollOffset + linesPerPage)
+        .join('\n');
+      toggleScrollBtn.textContent = isPaused ? 'Resume' : 'Pause';
+      sessionStatus.textContent = isPaused
+        ? `Paused at line ${previewScrollOffset + 1}/${maxOffset + 1}`
+        : `Scrolling line ${previewScrollOffset + 1}/${maxOffset + 1}`;
+    }
+
+    // --- SDK Event Subscriptions ---
+    client.on('connectionChange', (state) => {
+      updateConnectionUI(state);
+      logEvent('connectionChange', `${state.status} (L:${state.left}, R:${state.right})`);
+    });
+
+    client.on('tap', ({ side, count }) => {
+      logEvent('tap', `${side} temple ${count}x`);
+      if (activePager && count === 1) {
+        syncPagerDisplay();
+      }
+    });
+
+    client.on('longPressStart', ({ side }) => logEvent('longPressStart', side));
+    client.on('longPressEnd', ({ side }) => logEvent('longPressEnd', side));
+    client.on('headTilt', ({ side, direction }) => logEvent('headTilt', `${side} ${direction}`));
+    client.on('wearState', ({ side, worn }) => logEvent('wearState', `${side} ${worn ? 'worn' : 'removed'}`));
+    client.on('battery', ({ side, percent }) => {
+      if (side === 'left') battLeftVal.textContent = `L: ${percent}%`;
+      if (side === 'right') battRightVal.textContent = `R: ${percent}%`;
+      logEvent('battery', `${side} ${percent}%`);
+    });
+
+    // --- Pairing & Connection Buttons ---
+    btnPairLeft.addEventListener('click', async () => {
+      try {
+        const side = await client.pairArm('left');
+        logEvent('paired', `${side} arm connected`);
+      } catch (err) {
+        logEvent('pairArm(left) error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    btnPairRight.addEventListener('click', async () => {
+      try {
+        const side = await client.pairArm('right');
+        logEvent('paired', `${side} arm connected`);
+      } catch (err) {
+        logEvent('pairArm(right) error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    btnReconnect.addEventListener('click', async () => {
+      try {
+        const state = await client.reconnect();
+        updateConnectionUI(state);
+        logEvent('reconnect', `${state.status} (L:${state.left}, R:${state.right})`);
+      } catch (err) {
+        logEvent('reconnect error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    btnDisconnect.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      client.disconnect();
+      renderHudMirrorFromInputs();
+      logEvent('disconnected', 'Closed BLE connections');
+    });
+
+    // --- Form & Presets ---
+    sendForm.addEventListener('change', (event) => {
+      if (event.target && event.target.name === 'displayMode') {
+        updateModeFieldsets();
+        previewPageIdx = 0;
+        renderHudMirrorFromInputs();
+      }
+    });
+
+    for (const el of [textArea, charsInput, linesInput]) {
+      el.addEventListener('input', () => {
+        renderHudMirrorFromInputs();
+      });
+    }
+
+    presetShortBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      sendForm.querySelector('#mode-opt-static').checked = true;
+      textArea.value = 'Calendar Reminder\n\nDesign Review with Hardware Team\nStarts in 5 minutes (Room 4B).';
+      updateModeFieldsets();
+      renderHudMirrorFromInputs();
+    });
+
+    presetPagesBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      sendForm.querySelector('#mode-opt-paginated').checked = true;
+      textArea.value =
+        'Even G1 SDK — Page 1: Pair left and right arms via navigator.bluetooth.requestDevice(). Use interactive (0x51) mode to forward single temple taps.\n\n' +
+        'Page 2: Packets chunk cleanly at 180-byte UTF-8 boundaries. Left arm writes wait up to 150ms for matching ACK before updating the right arm.\n\n' +
+        'Page 3: A 25s heartbeat keeps both BLE links alive while tap, headTilt, wearState, and battery events stream back.';
+      updateModeFieldsets();
+      previewPageIdx = 0;
+      renderHudMirrorFromInputs();
+    });
+
+    presetScrollBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      sendForm.querySelector('#mode-opt-scrolling').checked = true;
+      textArea.value =
+        'Welcome to the Even G1 teleprompter. showScrollingText() shifts a 5-line sliding window forward by one line per interval using streaming (0x31) mode so updates render smoothly. Pause, resume, or stop at any time while BLE writes stay serialized.';
+      updateModeFieldsets();
+      renderHudMirrorFromInputs();
+    });
+
+    sendForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await cleanupActiveSessions();
+
+      const text = textArea.value;
+      const mode = getSelectedMode();
+      const { charsPerLine, linesPerPage } = getLayoutNumbers();
+      const connected = client.connectionState.status !== 'disconnected';
+
+      const wrapped = wrapLines(text, charsPerLine);
+      previewPages = paginateLines(wrapped, linesPerPage);
+      previewPageIdx = 0;
+
+      try {
+        if (mode === 'static' || mode === 'interactive') {
+          if (connected) {
+            await client.showStaticText(text, { mode, charsPerLine, linesPerPage });
+            logEvent(`showStaticText(${mode})`, 'Sent page 1 to glasses');
+          } else {
+            logEvent(`Preview (${mode})`, 'Pair Left or Right arm to send over BLE');
+          }
+          renderHudMirrorFromInputs();
+          return;
+        }
+
+        if (mode === 'paginated') {
+          const bindTouchNavigation = bindTouchInput.checked;
+          if (connected) {
+            activePager = await client.showPaginatedText(text, {
+              charsPerLine,
+              linesPerPage,
+              bindTouchNavigation,
+            });
+            logEvent('showPaginatedText', `${activePager.totalPages} pages (touchNav=${bindTouchNavigation})`);
+          } else {
+            logEvent('Preview (paginated)', `${previewPages.length} pages — pair glasses to push via BLE`);
+          }
+          sessionControls.hidden = false;
+          pagerBar.hidden = false;
+          syncPagerDisplay();
+          return;
+        }
+
+        if (mode === 'scrolling') {
+          const intervalVal = Number(intervalInput.value);
+          const lineIntervalMs = Number.isFinite(intervalVal) ? Math.max(100, Math.floor(intervalVal)) : 1400;
+          const loop = loopInput.checked;
+          previewScrollLines = wrapped;
+          previewScrollOffset = 0;
+          previewScrollPaused = false;
+          const maxOffset = Math.max(0, wrapped.length - linesPerPage);
+
+          if (connected) {
+            activeScroller = await client.showScrollingText(text, {
+              charsPerLine,
+              linesPerPage,
+              lineIntervalMs,
+              loop,
+            });
+            logEvent('showScrollingText', `Started (${lineIntervalMs}ms, loop=${loop})`);
+          } else {
+            logEvent('Preview (scrolling)', `Running local teleprompter preview (${lineIntervalMs}ms)`);
+          }
+
+          if (maxOffset > 0) {
+            previewScrollTimer = setInterval(() => {
+              const paused = activeScroller ? activeScroller.isPaused : previewScrollPaused;
+              if (paused) return;
+              if (previewScrollOffset < maxOffset) {
+                previewScrollOffset += 1;
+              } else if (loop) {
+                previewScrollOffset = 0;
+              } else {
+                stopPreviewScroll();
+              }
+              syncScrollerDisplay(linesPerPage);
+            }, lineIntervalMs);
+          }
+
+          sessionControls.hidden = false;
+          scrollerBar.hidden = false;
+          syncScrollerDisplay(linesPerPage);
+        }
+      } catch (err) {
+        logEvent('send error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    clearScreenBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      if (client.connectionState.status !== 'disconnected') {
+        try {
+          await client.clearScreen();
+          logEvent('clearScreen', 'Sent 0x18 clear command');
+        } catch (err) {
+          logEvent('clearScreen error', err instanceof Error ? err.message : String(err));
+        }
+      } else {
+        logEvent('Preview', 'Cleared HUD preview');
+      }
+      liveHudDisplay.textContent = '';
+      liveHudPage.textContent = 'CLEARED';
+    });
+
+    prevPageBtn.addEventListener('click', async () => {
+      try {
+        if (activePager) {
+          await activePager.prev();
+        } else if (previewPageIdx > 0) {
+          previewPageIdx -= 1;
+        }
+        syncPagerDisplay();
+      } catch (err) {
+        logEvent('pager.prev error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    nextPageBtn.addEventListener('click', async () => {
+      try {
+        if (activePager) {
+          await activePager.next();
+        } else if (previewPageIdx < previewPages.length - 1) {
+          previewPageIdx += 1;
+        }
+        syncPagerDisplay();
+      } catch (err) {
+        logEvent('pager.next error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    unbindPagerBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      renderHudMirrorFromInputs();
+      logEvent('pager.destroy', 'Unbound touch navigation without clearing glasses');
+    });
+
+    toggleScrollBtn.addEventListener('click', () => {
+      const { linesPerPage } = getLayoutNumbers();
+      if (activeScroller) {
+        if (activeScroller.isPaused) {
+          activeScroller.resume();
+          logEvent('scroller.resume', 'Resumed');
+        } else {
+          activeScroller.pause();
+          logEvent('scroller.pause', 'Paused');
+        }
+      } else {
+        previewScrollPaused = !previewScrollPaused;
+      }
+      syncScrollerDisplay(linesPerPage);
+    });
+
+    stopScrollBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      renderHudMirrorFromInputs();
+      logEvent('scroller.stop', 'Stopped teleprompter');
+    });
+
+    // --- Hardware Controls ---
+    brightnessRange.addEventListener('input', () => {
+      brightnessVal.textContent = `${brightnessRange.value} / 42`;
+    });
+
+    applyBrightnessBtn.addEventListener('click', async () => {
+      const level = Number(brightnessRange.value);
+      const auto = brightnessAuto.checked;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('brightness', `Connect an arm first (selected level=${level}, auto=${auto})`);
+        return;
+      }
+      try {
+        await client.setBrightness(level, auto);
+        logEvent('setBrightness', `level=${level}, auto=${auto}`);
+      } catch (err) {
+        logEvent('setBrightness error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    async function applySilentState() {
+      const enabled = silentCheckbox.checked;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('silentMode', `Connect an arm first (selected enabled=${enabled})`);
+        return;
+      }
+      try {
+        await client.setSilentMode(enabled);
+        logEvent('setSilentMode', `enabled=${enabled}`);
+      } catch (err) {
+        logEvent('setSilentMode error', err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    applySilentBtn.addEventListener('click', () => void applySilentState());
+    silentCheckbox.addEventListener('change', () => {
+      if (client.connectionState.status !== 'disconnected') {
+        void applySilentState();
+      }
+    });
+
+    battLeftBtn.addEventListener('click', async () => {
+      if (!client.connectionState.left) {
+        logEvent('requestBattery(left)', 'Left arm is not connected');
+        return;
+      }
+      try {
+        await client.requestBattery('left');
+        logEvent('requestBattery', 'Queried left arm');
+      } catch (err) {
+        logEvent('requestBattery error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    battRightBtn.addEventListener('click', async () => {
+      if (!client.connectionState.right) {
+        logEvent('requestBattery(right)', 'Right arm is not connected');
+        return;
+      }
+      try {
+        await client.requestBattery('right');
+        logEvent('requestBattery', 'Queried right arm');
+      } catch (err) {
+        logEvent('requestBattery error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    clearLogBtn.addEventListener('click', () => {
+      eventLogEl.textContent = '';
+    });
+
+    updateBrowserSupportBanner();
+    updateConnectionUI(client.connectionState);
+    updateModeFieldsets();
+    renderHudMirrorFromInputs();
   </script>
 </body>
 </html>
