@@ -52,25 +52,45 @@ npm install --save-dev @types/web-bluetooth
 
 ## Quick Start
 
-### 1. Pairing & Reconnection
+### 1. Scanning, Selecting & Connecting Both Arms
 
-Web Bluetooth requires a user gesture (such as a button click) for each `requestDevice()` prompt. Pair the left and right arms from separate clicks, and optionally attempt silent reconnection on page load:
+Calling `pairArm()` opens the browser's Web Bluetooth device picker filtered to nearby `Even G1` devices so the user can select an arm (pairing if needed) and connect its GATT service. Because Web Bluetooth requires a separate user gesture per device prompt, wire separate buttons for the left and right arms, and optionally call `reconnect()` on load:
 
 ```ts
 import { EvenG1Client } from 'even-g1-web';
 
 const g1 = new EvenG1Client();
 
+// Track dual-arm connection state ('disconnected' | 'partial' | 'connected')
 g1.on('connectionChange', ({ left, right, status }) => {
   console.log(`G1 status: ${status} (L:${left}, R:${right})`);
 });
 
-// Attempt silent reconnection to previously permitted arms
+// Scan for nearby Even G1 glasses, let the user select an arm in the browser
+// picker (pairing if needed), and connect its GATT service.
+// Web Bluetooth requires a separate user click for each arm.
+async function scanAndConnect(expectedSide: 'left' | 'right') {
+  try {
+    const connectedSide = await g1.pairArm(expectedSide);
+    console.log(`Connected ${connectedSide} arm`);
+  } catch (err) {
+    console.error(`Failed to connect ${expectedSide} arm:`, err);
+  }
+}
+
+document.getElementById('pair-left')?.addEventListener('click', () => {
+  void scanAndConnect('left');
+});
+
+document.getElementById('pair-right')?.addEventListener('click', () => {
+  void scanAndConnect('right');
+});
+
+// Optional: silently reconnect previously permitted arms on page load
 await g1.reconnect();
 
-// Each arm requires its own user-gesture click in Web Bluetooth
-leftBtn.addEventListener('click', () => void g1.pairArm('left'));
-rightBtn.addEventListener('click', () => void g1.pairArm('right'));
+// Disconnect both arms and stop the keepalive heartbeat
+// g1.disconnect();
 ```
 
 ### 2. Displaying Content

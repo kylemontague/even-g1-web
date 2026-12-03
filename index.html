@@ -1377,10 +1377,10 @@ Double-tap either temple to clear the display.</textarea>
 
         <div class="examples-stack">
           <div class="example-block">
-            <h3>1. Pair Both Arms &amp; Reconnect Silently</h3>
+            <h3>1. Scan, Select &amp; Connect Both Arms</h3>
             <div class="copyable">
               <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="code-pairing" aria-label="Copy pairing and reconnection code">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-pairing" aria-label="Copy scanning and connecting code">
                   <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                   <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
                 </button>
@@ -1390,16 +1390,36 @@ Double-tap either temple to clear the display.</textarea>
 
 <span class="tok-kw">const</span> <span class="tok-var">g1</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-cls">EvenG1Client</span><span class="tok-pun">();</span>
 
+<span class="tok-cm">// Track dual-arm connection state ('disconnected' | 'partial' | 'connected')</span>
 <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'connectionChange'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">left</span><span class="tok-pun">,</span> <span class="tok-prop">right</span><span class="tok-pun">,</span> <span class="tok-prop">status</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
   <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`G1 status: </span><span class="tok-pun">${</span><span class="tok-prop">status</span><span class="tok-pun">}</span><span class="tok-str"> (L:</span><span class="tok-pun">${</span><span class="tok-prop">left</span><span class="tok-pun">}</span><span class="tok-str">, R:</span><span class="tok-pun">${</span><span class="tok-prop">right</span><span class="tok-pun">}</span><span class="tok-str">)`</span><span class="tok-pun">);</span>
 <span class="tok-pun">});</span>
 
-<span class="tok-cm">// Attempt silent reconnection on app load (requires persistent Web Bluetooth permissions)</span>
+<span class="tok-cm">// Scan for nearby Even G1 glasses, let the user select an arm in the browser</span>
+<span class="tok-cm">// picker (pairing if needed), and connect its GATT service.</span>
+<span class="tok-cm">// Web Bluetooth requires a separate user click for each arm.</span>
+<span class="tok-kw">async function</span> <span class="tok-fn">scanAndConnect</span><span class="tok-pun">(</span><span class="tok-var">expectedSide</span><span class="tok-pun">:</span> <span class="tok-str">'left'</span> <span class="tok-pun">|</span> <span class="tok-str">'right'</span><span class="tok-pun">)</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">try</span> <span class="tok-pun">{</span>
+    <span class="tok-kw">const</span> <span class="tok-var">connectedSide</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">pairArm</span><span class="tok-pun">(</span><span class="tok-var">expectedSide</span><span class="tok-pun">);</span>
+    <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`Connected </span><span class="tok-pun">${</span><span class="tok-var">connectedSide</span><span class="tok-pun">}</span><span class="tok-str"> arm`</span><span class="tok-pun">);</span>
+  <span class="tok-pun">}</span> <span class="tok-kw">catch</span> <span class="tok-pun">(</span><span class="tok-var">err</span><span class="tok-pun">)</span> <span class="tok-pun">{</span>
+    <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">error</span><span class="tok-pun">(</span><span class="tok-str">`Failed to connect </span><span class="tok-pun">${</span><span class="tok-var">expectedSide</span><span class="tok-pun">}</span><span class="tok-str"> arm:`</span><span class="tok-pun">,</span> <span class="tok-var">err</span><span class="tok-pun">);</span>
+  <span class="tok-pun">}</span>
+<span class="tok-pun">}</span>
+
+<span class="tok-var">document</span><span class="tok-pun">.</span><span class="tok-fn">getElementById</span><span class="tok-pun">(</span><span class="tok-str">'pair-left'</span><span class="tok-pun">)?.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">void</span> <span class="tok-fn">scanAndConnect</span><span class="tok-pun">(</span><span class="tok-str">'left'</span><span class="tok-pun">);</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-var">document</span><span class="tok-pun">.</span><span class="tok-fn">getElementById</span><span class="tok-pun">(</span><span class="tok-str">'pair-right'</span><span class="tok-pun">)?.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">void</span> <span class="tok-fn">scanAndConnect</span><span class="tok-pun">(</span><span class="tok-str">'right'</span><span class="tok-pun">);</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-cm">// Optional: silently reconnect previously permitted arms on page load</span>
 <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">reconnect</span><span class="tok-pun">();</span>
 
-<span class="tok-cm">// Each arm requires its own user-gesture click in Web Bluetooth</span>
-<span class="tok-var">leftBtn</span><span class="tok-pun">.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-kw">void</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">pairArm</span><span class="tok-pun">(</span><span class="tok-str">'left'</span><span class="tok-pun">));</span>
-<span class="tok-var">rightBtn</span><span class="tok-pun">.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-kw">void</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">pairArm</span><span class="tok-pun">(</span><span class="tok-str">'right'</span><span class="tok-pun">));</span></code></pre>
+<span class="tok-cm">// Disconnect both arms and stop the keepalive heartbeat</span>
+<span class="tok-cm">// g1.disconnect();</span></code></pre>
             </div>
           </div>
 
