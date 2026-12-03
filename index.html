@@ -33,6 +33,15 @@
       --code-bg-light: #0d1612;
       --code-bg-dark: #070b09;
       --code-text: #e2f5ec;
+      --tok-cm: #8ba89a;
+      --tok-kw: #c084fc;
+      --tok-cls: #fbbf24;
+      --tok-fn: #60a5fa;
+      --tok-str: #4ade80;
+      --tok-num: #fb923c;
+      --tok-prop: #67e8f9;
+      --tok-var: #e2f5ec;
+      --tok-pun: #94b3a4;
       --danger-light: #b91c1c;
       --danger-dark: #f87171;
 
@@ -451,6 +460,7 @@
     }
 
     .copyable pre {
+      color-scheme: dark;
       margin: 0;
       padding: 1rem 1.15rem;
       overflow-x: auto;
@@ -461,6 +471,16 @@
       line-height: 1.55;
       color: var(--code-text);
     }
+
+    .tok-cm { color: var(--tok-cm); font-style: italic; }
+    .tok-kw { color: var(--tok-kw); }
+    .tok-cls { color: var(--tok-cls); }
+    .tok-fn { color: var(--tok-fn); }
+    .tok-str { color: var(--tok-str); }
+    .tok-num { color: var(--tok-num); }
+    .tok-prop { color: var(--tok-prop); }
+    .tok-var { color: var(--tok-var); }
+    .tok-pun { color: var(--tok-pun); }
 
     .copy-button {
       display: inline-flex;
@@ -1366,20 +1386,20 @@ Double-tap either temple to clear the display.</textarea>
                 </button>
                 <span class="tip" role="status"></span>
               </span>
-              <pre tabindex="0"><code id="code-pairing">import { EvenG1Client } from 'even-g1-web';
+              <pre tabindex="0"><code id="code-pairing"><span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-cls">EvenG1Client</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web'</span><span class="tok-pun">;</span>
 
-const g1 = new EvenG1Client();
+<span class="tok-kw">const</span> <span class="tok-var">g1</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-cls">EvenG1Client</span><span class="tok-pun">();</span>
 
-g1.on('connectionChange', ({ left, right, status }) =&gt; {
-  console.log(`G1 status: ${status} (L:${left}, R:${right})`);
-});
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'connectionChange'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">left</span><span class="tok-pun">,</span> <span class="tok-prop">right</span><span class="tok-pun">,</span> <span class="tok-prop">status</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`G1 status: </span><span class="tok-pun">${</span><span class="tok-prop">status</span><span class="tok-pun">}</span><span class="tok-str"> (L:</span><span class="tok-pun">${</span><span class="tok-prop">left</span><span class="tok-pun">}</span><span class="tok-str">, R:</span><span class="tok-pun">${</span><span class="tok-prop">right</span><span class="tok-pun">}</span><span class="tok-str">)`</span><span class="tok-pun">);</span>
+<span class="tok-pun">});</span>
 
-// Attempt silent reconnection on app load (requires persistent Web Bluetooth permissions)
-await g1.reconnect();
+<span class="tok-cm">// Attempt silent reconnection on app load (requires persistent Web Bluetooth permissions)</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">reconnect</span><span class="tok-pun">();</span>
 
-// Each arm requires its own user-gesture click in Web Bluetooth
-leftBtn.addEventListener('click', () =&gt; void g1.pairArm('left'));
-rightBtn.addEventListener('click', () =&gt; void g1.pairArm('right'));</code></pre>
+<span class="tok-cm">// Each arm requires its own user-gesture click in Web Bluetooth</span>
+<span class="tok-var">leftBtn</span><span class="tok-pun">.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-kw">void</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">pairArm</span><span class="tok-pun">(</span><span class="tok-str">'left'</span><span class="tok-pun">));</span>
+<span class="tok-var">rightBtn</span><span class="tok-pun">.</span><span class="tok-fn">addEventListener</span><span class="tok-pun">(</span><span class="tok-str">'click'</span><span class="tok-pun">,</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-kw">void</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">pairArm</span><span class="tok-pun">(</span><span class="tok-str">'right'</span><span class="tok-pun">));</span></code></pre>
             </div>
           </div>
 
@@ -1393,22 +1413,22 @@ rightBtn.addEventListener('click', () =&gt; void g1.pairArm('right'));</code></p
                 </button>
                 <span class="tip" role="status"></span>
               </span>
-              <pre tabindex="0"><code id="code-display">// Static notice (0x71)
-await g1.showStaticText('Meeting starts in 5 minutes.');
+              <pre tabindex="0"><code id="code-display"><span class="tok-cm">// Static notice (0x71)</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showStaticText</span><span class="tok-pun">(</span><span class="tok-str">'Meeting starts in 5 minutes.'</span><span class="tok-pun">);</span>
 
-// Multi-page notes with automatic left/right TouchBar paging (0x51)
-const pager = await g1.showPaginatedText(longArticleText, {
-  bindTouchNavigation: true,
-});
-await pager.next();
-pager.destroy(); // Unbinds tap listeners without clearing the glasses
+<span class="tok-cm">// Multi-page notes with automatic left/right TouchBar paging (0x51)</span>
+<span class="tok-kw">const</span> <span class="tok-var">pager</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showPaginatedText</span><span class="tok-pun">(</span><span class="tok-var">longArticleText</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
+  <span class="tok-prop">bindTouchNavigation</span><span class="tok-pun">:</span> <span class="tok-num">true</span><span class="tok-pun">,</span>
+<span class="tok-pun">});</span>
+<span class="tok-kw">await</span> <span class="tok-var">pager</span><span class="tok-pun">.</span><span class="tok-fn">next</span><span class="tok-pun">();</span>
+<span class="tok-var">pager</span><span class="tok-pun">.</span><span class="tok-fn">destroy</span><span class="tok-pun">();</span> <span class="tok-cm">// Unbinds tap listeners without clearing the glasses</span>
 
-// Teleprompter-style 1-line scrolling (0x31)
-const scroller = await g1.showScrollingText(speechScript, {
-  lineIntervalMs: 1800,
-  loop: false,
-});
-await scroller.stop(true);</code></pre>
+<span class="tok-cm">// Teleprompter-style 1-line scrolling (0x31)</span>
+<span class="tok-kw">const</span> <span class="tok-var">scroller</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showScrollingText</span><span class="tok-pun">(</span><span class="tok-var">speechScript</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
+  <span class="tok-prop">lineIntervalMs</span><span class="tok-pun">:</span> <span class="tok-num">1800</span><span class="tok-pun">,</span>
+  <span class="tok-prop">loop</span><span class="tok-pun">:</span> <span class="tok-num">false</span><span class="tok-pun">,</span>
+<span class="tok-pun">});</span>
+<span class="tok-kw">await</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">(</span><span class="tok-num">true</span><span class="tok-pun">);</span></code></pre>
             </div>
           </div>
 
@@ -1422,19 +1442,19 @@ await scroller.stop(true);</code></pre>
                 </button>
                 <span class="tip" role="status"></span>
               </span>
-              <pre tabindex="0"><code id="code-events">g1.on('tap', ({ side, count }) =&gt; {
-  if (count === 2) void g1.clearScreen();
-  console.log(`${side} temple tapped ${count}x`);
-});
+              <pre tabindex="0"><code id="code-events"><span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'tap'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">side</span><span class="tok-pun">,</span> <span class="tok-prop">count</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-prop">count</span> <span class="tok-pun">===</span> <span class="tok-num">2</span><span class="tok-pun">)</span> <span class="tok-kw">void</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">clearScreen</span><span class="tok-pun">();</span>
+  <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`</span><span class="tok-pun">${</span><span class="tok-prop">side</span><span class="tok-pun">}</span><span class="tok-str"> temple tapped </span><span class="tok-pun">${</span><span class="tok-prop">count</span><span class="tok-pun">}</span><span class="tok-str">x`</span><span class="tok-pun">);</span>
+<span class="tok-pun">});</span>
 
-g1.on('longPressStart', ({ side }) =&gt; console.log(`Hold started on ${side}`));
-g1.on('headTilt', ({ direction }) =&gt; console.log(`Head tilted ${direction}`));
-g1.on('wearState', ({ worn }) =&gt; console.log(worn ? 'Glasses put on' : 'Removed'));
-g1.on('battery', ({ side, percent }) =&gt; console.log(`${side}: ${percent}%`));
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'longPressStart'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">side</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`Hold started on </span><span class="tok-pun">${</span><span class="tok-prop">side</span><span class="tok-pun">}</span><span class="tok-str">`</span><span class="tok-pun">));</span>
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'headTilt'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">direction</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`Head tilted </span><span class="tok-pun">${</span><span class="tok-prop">direction</span><span class="tok-pun">}</span><span class="tok-str">`</span><span class="tok-pun">));</span>
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'wearState'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">worn</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-prop">worn</span> <span class="tok-pun">?</span> <span class="tok-str">'Glasses put on'</span> <span class="tok-pun">:</span> <span class="tok-str">'Removed'</span><span class="tok-pun">));</span>
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'battery'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">side</span><span class="tok-pun">,</span> <span class="tok-prop">percent</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`</span><span class="tok-pun">${</span><span class="tok-prop">side</span><span class="tok-pun">}</span><span class="tok-str">: </span><span class="tok-pun">${</span><span class="tok-prop">percent</span><span class="tok-pun">}</span><span class="tok-str">%`</span><span class="tok-pun">));</span>
 
-await g1.setBrightness(24, false); // Level 0..42 or auto = true
-await g1.setSilentMode(true);
-await g1.requestBattery('right');</code></pre>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">setBrightness</span><span class="tok-pun">(</span><span class="tok-num">24</span><span class="tok-pun">,</span> <span class="tok-num">false</span><span class="tok-pun">);</span> <span class="tok-cm">// Level 0..42 or auto = true</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">setSilentMode</span><span class="tok-pun">(</span><span class="tok-num">true</span><span class="tok-pun">);</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">requestBattery</span><span class="tok-pun">(</span><span class="tok-str">'right'</span><span class="tok-pun">);</span></code></pre>
             </div>
           </div>
         </div>
