@@ -1,0 +1,47 @@
+{
+  "name": "even-g1-web",
+  "version": "0.1.0",
+  "description": "Zero-dependency Web Bluetooth TypeScript library for Even Realities G1 smart glasses.",
+  "license": "MIT",
+  "keywords": [
+    "even-g1",
+    "even-realities",
+    "web-bluetooth",
+    "ble",
+    "smart-glasses",
+    "typescript",
+    "sdk"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OWNER/even-g1-web.git"
+  },
+  "homepage": "https://github.com/OWNER/even-g1-web#readme",
+  "bugs": {
+    "url": "https://github.com/OWNER/even-g1-web/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/web-bluetooth": "^0.0.22",
+    "typescript": "^5.7.0"
+  }
+}
