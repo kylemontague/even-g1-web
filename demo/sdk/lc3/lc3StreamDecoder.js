@@ -22,6 +22,16 @@ import { Lc3Decoder, LC3_DECODE_PLC, resolveLc3Config, } from './lc3Codec.js';
 const DEFAULT_CHUNK_MS = 100;
 const DEFAULT_MAX_PLC_FRAMES = 20;
 const DEFAULT_MAX_QUEUE_FRAMES = 4;
+const DEFAULT_RESTART_COOLDOWN_MS = 2000;
+const DEFAULT_MAX_RESTARTS = 3;
+function resolveMode(mode) {
+    if (mode === undefined)
+        return 'raw';
+    if (mode !== 'raw' && mode !== 'assist') {
+        throw new Error(`Unknown LC3 stream mode: ${String(mode)}`);
+    }
+    return mode;
+}
 const DEFAULT_NOTIFICATION_BYTES = 190;
 function normalizeObserver(obs) {
     return typeof obs === 'function' ? { onPcm: obs } : obs;
@@ -96,7 +106,17 @@ export class Lc3StreamDecoder {
             notificationBytes: config.notificationBytes === undefined
                 ? DEFAULT_NOTIFICATION_BYTES
                 : config.notificationBytes,
+            mode: resolveMode(config.mode),
+            restartOnDesync: config.restartOnDesync ?? true,
+            restartCooldownMs: config.restartCooldownMs ?? DEFAULT_RESTART_COOLDOWN_MS,
+            maxRestarts: config.maxRestarts ?? DEFAULT_MAX_RESTARTS,
         };
+        if (this.config.restartCooldownMs < 0) {
+            throw new Error('restartCooldownMs must be >= 0');
+        }
+        if (this.config.maxRestarts < 0) {
+            throw new Error('maxRestarts must be >= 0');
+        }
     }
     /**
      * Opens the glasses microphone via `startMicrophone()` and returns a
@@ -122,6 +142,9 @@ export class Lc3StreamDecoder {
         let expectedSeq = null;
         let skipBytes = 0;
         let degraded = false;
+        let misaligned = false;
+        let restarts = 0;
+        let lastRestartAt = 0;
         let samplesEmitted = 0;
         let pendingPcm = [];
         let pendingSamples = 0;
@@ -183,17 +206,26 @@ export class Lc3StreamDecoder {
             queue.clear();
             expectedSeq = null;
             let concealed = Math.min(missing, this.config.maxPlcFrames);
+            let reason = 'lost';
             if (notificationBytes !== null) {
                 const missingBytes = missing * notificationBytes;
                 concealed = Math.min(Math.max(1, Math.round(missingBytes / frameBytes)), this.config.maxPlcFrames);
                 skipBytes = (((frameBytes - queueBytes - missingBytes) % frameBytes) + frameBytes) % frameBytes;
             }
             else {
-                degraded = true;
+                reason = 'desync';
+                if (this.config.mode === 'assist') {
+                    misaligned = true;
+                    void attemptRestart();
+                }
+                else {
+                    degraded = true;
+                }
             }
             await concealFrames(concealed);
             if (active) {
                 const info = {
+                    reason,
                     missingNotifications: missing,
                     concealedFrames: concealed,
                     timeMs: (samplesEmitted / this.config.sampleRateHz) * 1000,
@@ -212,6 +244,12 @@ export class Lc3StreamDecoder {
             if (!active)
                 return;
             side = chunk.side;
+            if (misaligned) {
+                const frames = Math.max(1, Math.round(chunk.data.length / this.config.frameBytes));
+                await concealFrames(frames);
+                emitPcm(false);
+                return;
+            }
             if (expectedSeq !== null) {
                 const gap = (chunk.seq - expectedSeq + 256) % 256;
                 if (gap > 0) {
@@ -251,20 +289,79 @@ export class Lc3StreamDecoder {
             }
         };
         let processing = Promise.resolve();
-        const mic = await this.client.startMicrophone({ onData: (chunk) => {
-                processing = processing
-                    .then(() => processChunk(chunk))
-                    .catch((err) => {
-                    for (const entry of Array.from(observers)) {
-                        try {
-                            entry.onError?.(err instanceof Error ? err : new Error(String(err)));
-                        }
-                        catch {
-                            // Observer error handlers must not break the stream.
-                        }
+        const onMicData = (chunk) => {
+            processing = processing
+                .then(() => processChunk(chunk))
+                .catch((err) => {
+                for (const entry of Array.from(observers)) {
+                    try {
+                        entry.onError?.(err instanceof Error ? err : new Error(String(err)));
                     }
-                });
-            } }, options);
+                    catch {
+                        // Observer error handlers must not break the stream.
+                    }
+                }
+            });
+        };
+        /**
+         * Recovers from an unrecoverable desync (`'assist'` mode only) by
+         * restarting the microphone: a fresh capture stream is the only way to
+         * guarantee a clean LC3 frame boundary. Cooldown and attempt limits keep
+         * a hostile RF environment from causing a restart loop.
+         */
+        const attemptRestart = async () => {
+            if (!active || !misaligned)
+                return;
+            const { restartOnDesync, maxRestarts, restartCooldownMs } = this.config;
+            if (!restartOnDesync || restarts >= maxRestarts)
+                return;
+            const now = Date.now();
+            if (now - lastRestartAt < restartCooldownMs)
+                return;
+            lastRestartAt = now;
+            restarts += 1;
+            misaligned = false;
+            expectedSeq = null;
+            skipBytes = 0;
+            queue.clear();
+            for (const entry of Array.from(observers)) {
+                try {
+                    entry.onStateChange?.(false);
+                }
+                catch {
+                    // State change handlers must not break the restart.
+                }
+            }
+            try {
+                await mic.stop();
+                const decoder = new Lc3Decoder(this.config);
+                await decoder.ready;
+                this.decoder = decoder;
+                mic = await this.client.startMicrophone({ onData: onMicData }, options);
+                side = mic.side;
+            }
+            catch (err) {
+                misaligned = true;
+                for (const entry of Array.from(observers)) {
+                    try {
+                        entry.onError?.(err instanceof Error ? err : new Error(String(err)));
+                    }
+                    catch {
+                        // Observer error handlers must not break the restart.
+                    }
+                }
+                return;
+            }
+            for (const entry of Array.from(observers)) {
+                try {
+                    entry.onStateChange?.(true);
+                }
+                catch {
+                    // State change handlers must not break the restart.
+                }
+            }
+        };
+        let mic = await this.client.startMicrophone({ onData: onMicData }, options);
         side = mic.side;
         const teardown = () => {
             if (!active)
@@ -302,6 +399,12 @@ export class Lc3StreamDecoder {
             },
             get degraded() {
                 return degraded;
+            },
+            get misaligned() {
+                return misaligned;
+            },
+            get restarts() {
+                return restarts;
             },
             subscribe: (nextObserver) => {
                 const normalized = normalizeObserver(nextObserver);

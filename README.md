@@ -202,6 +202,24 @@ await pcm.stop();
 
 The decoder byte-queues the raw `0xF1` payloads and only ever slices at LC3 frame boundaries (200-byte frames straddle the 190-byte BLE notifications, so chunk-boundary slicing produces clicks). Lost notifications are concealed with liblc3 packet-loss concealment and, because the notification size is constant, frame alignment is restored arithmetically. If the notification size is unknown (`notificationBytes: null`), a loss marks the stream `degraded` until the mic restarts.
 
+#### Error-handling modes
+
+The `mode` option selects what happens when frame alignment is lost and cannot be restored:
+
+- `'raw'` (default) keeps decoding through the desync and flags it (`degraded: true`, `onLoss` with `reason: 'desync'`). Consumers decide what to do with the unreliable audio.
+- `'assist'` treats the audio as the product (e.g. speech-to-text): the decoder stops feeding misaligned data to the codec and emits PLC concealment instead, so output decays to silence rather than noise. It then restarts the microphone stream — a fresh capture is the only guaranteed re-alignment — with `restartCooldownMs` (default 2000) and `maxRestarts` (default 3) guarding against restart loops; beyond the cap it stays concealed until `stop()`.
+
+```ts
+const pcm = await new Lc3StreamDecoder(g1, {
+  notificationBytes: null, // chunk size unknown → desyncs are possible
+  mode: 'assist',
+}).start({
+  onPcm: ({ data }) => feedToTranscriber(data),
+  onLoss: ({ reason }) => console.warn('loss:', reason), // 'lost' | 'desync'
+});
+// pcm.misaligned / pcm.restarts join the existing stream state
+```
+
 All codec parameters are configuration, not constants: the defaults reflect the currently reverse-engineered G1 stream (16 kHz, 10 ms frames, 200 bytes/frame, 190-byte notifications) and can be tuned as more captures are analysed. `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
 
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:

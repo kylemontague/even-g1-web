@@ -17,4 +17,5 @@ export type {
   Lc3PcmObserver,
   Lc3PcmStreamController,
   Lc3StreamDecoderConfig,
+  Lc3StreamMode,
 } from './lc3StreamDecoder.js';

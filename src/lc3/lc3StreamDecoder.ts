@@ -32,6 +32,20 @@ import {
 /** PCM output format of the decoded stream. */
 export type Lc3PcmFormat = 'float32' | 'int16';
 
+/**
+ * Error-handling policy of the stream decoder:
+ *
+ *  - `'raw'` (default) keeps decoding through an unrecoverable desync and
+ *    reports `degraded: true`; consumers must decide what to do with the
+ *    (unreliable) audio themselves.
+ *  - `'assist'` treats the decoded signal as the product: once alignment is
+ *    lost and cannot be restored, the decoder stops feeding misaligned data
+ *    to the codec and emits packet-loss concealment instead (a smooth decay
+ *    towards silence), optionally restarting the microphone stream to
+ *    recover a clean frame boundary.
+ */
+export type Lc3StreamMode = 'raw' | 'assist';
+
 export interface Lc3StreamDecoderConfig extends Lc3CodecConfig {
   /** PCM output format. Defaults to `'float32'`. */
   pcmFormat?: Lc3PcmFormat;
@@ -56,6 +70,31 @@ export interface Lc3StreamDecoderConfig extends Lc3CodecConfig {
   maxPlcFrames?: number;
   /** Maximum byte-queue size during resync, in frames. Defaults to 4. */
   maxQueueFrames?: number;
+  /**
+   * Error-handling policy. Defaults to `'raw'` (current behaviour: decode
+   * through desync and flag it). `'assist'` conceals through unrecoverable
+   * desync instead of emitting misaligned audio, and can restart the mic
+   * stream to recover. The other `restart*` options only apply in `'assist'`
+   * mode.
+   */
+  mode?: Lc3StreamMode;
+  /**
+   * `'assist'` mode only. When a desync cannot be resolved, stop the mic and
+   * start it again — a fresh stream is the only guaranteed re-alignment.
+   * Defaults to `true`.
+   */
+  restartOnDesync?: boolean;
+  /**
+   * `'assist'` mode only. Minimum delay between mic restarts, so a hostile
+   * RF environment cannot cause a restart loop. Defaults to 2000.
+   */
+  restartCooldownMs?: number;
+  /**
+   * `'assist'` mode only. Maximum number of automatic mic restarts per
+   * stream; beyond this the decoder stays in concealment (silence) until
+   * `stop()`. Defaults to 3.
+   */
+  maxRestarts?: number;
 }
 
 export interface Lc3PcmChunk {
@@ -68,6 +107,11 @@ export interface Lc3PcmChunk {
 }
 
 export interface Lc3LossInfo {
+  /**
+   * `'lost'` for a reconcilable gap (PLC + arithmetic resync), `'desync'`
+   * when frame alignment could not be restored.
+   */
+  reason: 'lost' | 'desync';
   /** Number of consecutive notification sequence numbers that went missing. */
   missingNotifications: number;
   /** Number of frames concealed with PLC for this loss event. */
@@ -97,6 +141,14 @@ export interface Lc3PcmStreamController {
    * size); decoded audio is unreliable until the mic stream restarts.
    */
   readonly degraded: boolean;
+  /**
+   * `'assist'` mode only: true while the decoder is latched in concealment
+   * after an unrecoverable desync. Output decays to silence instead of
+   * misaligned noise until the stream restarts (or `stop()` is called).
+   */
+  readonly misaligned: boolean;
+  /** Number of automatic mic restarts performed (`'assist'` mode). */
+  readonly restarts: number;
   subscribe(observer: Lc3PcmObserver | ((chunk: Lc3PcmChunk) => void)): () => void;
   /** Emits any coalesced PCM waiting below the chunk duration. */
   flush(): void;
@@ -106,6 +158,16 @@ export interface Lc3PcmStreamController {
 const DEFAULT_CHUNK_MS = 100;
 const DEFAULT_MAX_PLC_FRAMES = 20;
 const DEFAULT_MAX_QUEUE_FRAMES = 4;
+const DEFAULT_RESTART_COOLDOWN_MS = 2000;
+const DEFAULT_MAX_RESTARTS = 3;
+
+function resolveMode(mode: Lc3StreamMode | undefined): Lc3StreamMode {
+  if (mode === undefined) return 'raw';
+  if (mode !== 'raw' && mode !== 'assist') {
+    throw new Error(`Unknown LC3 stream mode: ${String(mode)}`);
+  }
+  return mode;
+}
 const DEFAULT_NOTIFICATION_BYTES = 190;
 
 function normalizeObserver(
@@ -179,6 +241,10 @@ export interface Lc3StreamResolvedConfig extends ResolvedLc3Config {
   maxPlcFrames: number;
   maxQueueFrames: number;
   notificationBytes: number | null;
+  mode: Lc3StreamMode;
+  restartOnDesync: boolean;
+  restartCooldownMs: number;
+  maxRestarts: number;
 }
 
 export class Lc3StreamDecoder {
@@ -201,7 +267,17 @@ export class Lc3StreamDecoder {
         config.notificationBytes === undefined
           ? DEFAULT_NOTIFICATION_BYTES
           : config.notificationBytes,
+      mode: resolveMode(config.mode),
+      restartOnDesync: config.restartOnDesync ?? true,
+      restartCooldownMs: config.restartCooldownMs ?? DEFAULT_RESTART_COOLDOWN_MS,
+      maxRestarts: config.maxRestarts ?? DEFAULT_MAX_RESTARTS,
     };
+    if (this.config.restartCooldownMs < 0) {
+      throw new Error('restartCooldownMs must be >= 0');
+    }
+    if (this.config.maxRestarts < 0) {
+      throw new Error('maxRestarts must be >= 0');
+    }
   }
 
   /**
@@ -234,6 +310,9 @@ export class Lc3StreamDecoder {
     let expectedSeq: number | null = null;
     let skipBytes = 0;
     let degraded = false;
+    let misaligned = false;
+    let restarts = 0;
+    let lastRestartAt = 0;
     let samplesEmitted = 0;
     let pendingPcm: Float32Array[] = [];
     let pendingSamples = 0;
@@ -298,6 +377,7 @@ export class Lc3StreamDecoder {
       expectedSeq = null;
 
       let concealed = Math.min(missing, this.config.maxPlcFrames);
+      let reason: Lc3LossInfo['reason'] = 'lost';
       if (notificationBytes !== null) {
         const missingBytes = missing * notificationBytes;
         concealed = Math.min(
@@ -306,12 +386,19 @@ export class Lc3StreamDecoder {
         );
         skipBytes = (((frameBytes - queueBytes - missingBytes) % frameBytes) + frameBytes) % frameBytes;
       } else {
-        degraded = true;
+        reason = 'desync';
+        if (this.config.mode === 'assist') {
+          misaligned = true;
+          void attemptRestart();
+        } else {
+          degraded = true;
+        }
       }
       await concealFrames(concealed);
 
       if (active) {
         const info: Lc3LossInfo = {
+          reason,
           missingNotifications: missing,
           concealedFrames: concealed,
           timeMs: (samplesEmitted / this.config.sampleRateHz) * 1000,
@@ -331,6 +418,13 @@ export class Lc3StreamDecoder {
     const processChunk = async (chunk: MicAudioChunk): Promise<void> => {
       if (!active) return;
       side = chunk.side;
+
+      if (misaligned) {
+        const frames = Math.max(1, Math.round(chunk.data.length / this.config.frameBytes));
+        await concealFrames(frames);
+        emitPcm(false);
+        return;
+      }
 
       if (expectedSeq !== null) {
         const gap = (chunk.seq - expectedSeq + 256) % 256;
@@ -375,22 +469,73 @@ export class Lc3StreamDecoder {
 
     let processing = Promise.resolve();
 
-    const mic = await this.client.startMicrophone(
-      { onData: (chunk) => {
-          processing = processing
-            .then(() => processChunk(chunk))
-            .catch((err) => {
-              for (const entry of Array.from(observers)) {
-                try {
-                  entry.onError?.(err instanceof Error ? err : new Error(String(err)));
-                } catch {
-                  // Observer error handlers must not break the stream.
-                }
-              }
-            });
-        } },
-      options,
-    );
+    const onMicData = (chunk: MicAudioChunk): void => {
+      processing = processing
+        .then(() => processChunk(chunk))
+        .catch((err) => {
+          for (const entry of Array.from(observers)) {
+            try {
+              entry.onError?.(err instanceof Error ? err : new Error(String(err)));
+            } catch {
+              // Observer error handlers must not break the stream.
+            }
+          }
+        });
+    };
+
+    /**
+     * Recovers from an unrecoverable desync (`'assist'` mode only) by
+     * restarting the microphone: a fresh capture stream is the only way to
+     * guarantee a clean LC3 frame boundary. Cooldown and attempt limits keep
+     * a hostile RF environment from causing a restart loop.
+     */
+    const attemptRestart = async (): Promise<void> => {
+      if (!active || !misaligned) return;
+      const { restartOnDesync, maxRestarts, restartCooldownMs } = this.config;
+      if (!restartOnDesync || restarts >= maxRestarts) return;
+      const now = Date.now();
+      if (now - lastRestartAt < restartCooldownMs) return;
+      lastRestartAt = now;
+      restarts += 1;
+      misaligned = false;
+      expectedSeq = null;
+      skipBytes = 0;
+      queue.clear();
+      for (const entry of Array.from(observers)) {
+        try {
+          entry.onStateChange?.(false);
+        } catch {
+          // State change handlers must not break the restart.
+        }
+      }
+      try {
+        await mic.stop();
+        const decoder = new Lc3Decoder(this.config);
+        await decoder.ready;
+        this.decoder = decoder;
+        mic = await this.client.startMicrophone({ onData: onMicData }, options);
+        side = mic.side;
+      } catch (err) {
+        misaligned = true;
+        for (const entry of Array.from(observers)) {
+          try {
+            entry.onError?.(err instanceof Error ? err : new Error(String(err)));
+          } catch {
+            // Observer error handlers must not break the restart.
+          }
+        }
+        return;
+      }
+      for (const entry of Array.from(observers)) {
+        try {
+          entry.onStateChange?.(true);
+        } catch {
+          // State change handlers must not break the restart.
+        }
+      }
+    };
+
+    let mic = await this.client.startMicrophone({ onData: onMicData }, options);
     side = mic.side;
 
     const teardown = () => {
@@ -428,6 +573,12 @@ export class Lc3StreamDecoder {
       },
       get degraded() {
         return degraded;
+      },
+      get misaligned() {
+        return misaligned;
+      },
+      get restarts() {
+        return restarts;
       },
       subscribe: (nextObserver) => {
         const normalized = normalizeObserver(nextObserver);
