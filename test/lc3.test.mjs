@@ -263,6 +263,39 @@ function source16(frames) {
   return out;
 }
 
+test('stream decoder tracks seq across the 8-bit wrap-around', async () => {
+  const encoder = new Lc3Encoder();
+  await encoder.ready;
+  const byteStream = new Uint8Array(6 * FRAME_BYTES);
+  for (let f = 0; f < 6; f += 1) {
+    byteStream.set(await encoder.encode(makeToneFrame(f)), f * FRAME_BYTES);
+  }
+  const notifications = [];
+  for (let offset = 0, seq = 0; offset < byteStream.length; offset += 190, seq += 1) {
+    notifications.push([seq, byteStream.subarray(offset, Math.min(offset + 190, byteStream.length))]);
+  }
+
+  const client = createMockMicClient();
+  const stream = new Lc3StreamDecoder(client, { chunkMs: 100 });
+  const pcmChunks = [];
+  const controller = await stream.start({ onPcm: (chunk) => pcmChunks.push(chunk) });
+
+  // Sequence numbers start near the top of the uint8 range and wrap mid-stream.
+  for (let i = 0; i < notifications.length; i += 1) {
+    const [, data] = notifications[i];
+    client.emit((250 + i) % 256, data);
+    await sleep(5);
+  }
+  controller.flush();
+  await sleep(30);
+
+  assert.equal(controller.lostNotifications, 0);
+  assert.equal(controller.concealedFrames, 0);
+  assert.equal(controller.frameCount, 6);
+
+  await controller.stop();
+});
+
 test('stream decoder emits int16 PCM when configured', async () => {
   const encoder = new Lc3Encoder();
   await encoder.ready;
