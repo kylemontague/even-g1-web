@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- LC3-to-PCM decoding for the microphone stream (`even-g1-web/lc3`): `Lc3StreamDecoder` wraps `startMicrophone()` and emits streaming/coalesced float32 (or int16) PCM chunks while the LC3 stream is active. Backed by a vendored liblc3 (Apache-2.0) freestanding WASM module (~125 KB, embedded as base64 — still zero npm dependencies).
+- Frame-boundary reassembly: raw `0xF1` payloads are byte-queued and sliced only at LC3 frame boundaries (200-byte frames straddle 190-byte BLE notifications; chunk-boundary slicing caused clicks).
+- Packet-loss handling: notification `seq` gaps trigger liblc3 packet-loss concealment (PLC) and deterministic arithmetic re-synchronisation from the constant notification size (`notificationBytes`, default 190). Unknown notification sizes mark the stream `degraded` instead.
+- All codec parameters are tunable config (`sampleRateHz`, `frameDurationUs`, `frameBytes`, `pcmFormat`, `chunkMs`, `maxPlcFrames`, `notificationBytes`) with defaults matching the currently reverse-engineered G1 stream (16 kHz, 10 ms, 200-byte frames).
+- Low-level stateful `Lc3Decoder` (float32 decode + `conceal()` PLC) and `Lc3Encoder` (int16 encode, used for round-trip tests), plus `scripts/build-lc3-wasm.sh` to regenerate the vendored WASM from a pinned google/liblc3 checkout.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

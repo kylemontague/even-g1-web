@@ -39,6 +39,10 @@
     "./bmp": {
       "types": "./dist/bmp.d.ts",
       "import": "./dist/bmp.js"
+    },
+    "./lc3": {
+      "types": "./dist/lc3/index.d.ts",
+      "import": "./dist/lc3/index.js"
     }
   },
   "files": [

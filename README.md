@@ -181,7 +181,28 @@ const mic = await g1.startMicrophone({
 const unsubExtra = mic.subscribe(({ data }) => console.log('Bytes:', data.length));
 unsubExtra();
 await mic.stop();
+
+// Decoded PCM from the mic stream (vendored liblc3 WASM, no dependencies)
+import { Lc3StreamDecoder } from 'even-g1-web/lc3';
+
+const pcmStream = new Lc3StreamDecoder(g1, {
+  sampleRateHz: 16000,   // tweak once more captures are analysed
+  frameDurationUs: 10000,
+  frameBytes: 200,
+  notificationBytes: 190,
+  chunkMs: 100,          // coalesce decoded PCM into ~100 ms chunks
+});
+const pcm = await pcmStream.start({
+  onPcm: ({ data, startMs, endMs }) => feedToTranscriber(data), // Float32Array @ 16 kHz mono
+  onLoss: ({ missingNotifications, concealedFrames }) => console.warn('BLE loss', missingNotifications),
+});
+// pcm.frameCount / pcm.concealedFrames / pcm.lostNotifications / pcm.degraded
+await pcm.stop();
 ```
+
+The decoder byte-queues the raw `0xF1` payloads and only ever slices at LC3 frame boundaries (200-byte frames straddle the 190-byte BLE notifications, so chunk-boundary slicing produces clicks). Lost notifications are concealed with liblc3 packet-loss concealment and, because the notification size is constant, frame alignment is restored arithmetically. If the notification size is unknown (`notificationBytes: null`), a loss marks the stream `degraded` until the mic restarts.
+
+All codec parameters are configuration, not constants: the defaults reflect the currently reverse-engineered G1 stream (16 kHz, 10 ms frames, 200 bytes/frame, 190-byte notifications) and can be tuned as more captures are analysed. `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
 
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 
@@ -194,6 +215,7 @@ You can also import protocol or BMP utilities directly via subpath exports:
 ```ts
 import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/protocol';
 import { imageToG1Bmp, encodeMonochromeBmp, crc32 } from 'even-g1-web/bmp';
+import { Lc3StreamDecoder, Lc3Decoder, Lc3Encoder } from 'even-g1-web/lc3';
 ```
 
 ---
@@ -230,6 +252,7 @@ import { imageToG1Bmp, encodeMonochromeBmp, crc32 } from 'even-g1-web/bmp';
 | `setWearDetection` | `setWearDetection(enabled: boolean): Promise<void>` | Enables or disables wear detection (`0x27`). |
 | `startMicrophone` | `startMicrophone(observer?, options?): Promise<MicStreamController>` | Opens mic (`0x0E`), subscribes observer(s) to continuous `0xF1` LC3 frames, and returns stream controls. |
 | `stopMicrophone` | `stopMicrophone(side?: ArmSide): Promise<void>` | Stops microphone capture (`0x0E 0x00`) and clears active observers. |
+| `Lc3StreamDecoder` | `new Lc3StreamDecoder(client, config?).start(observer?, options?): Promise<Lc3PcmStreamController>` | Decodes the mic LC3 stream to streaming float32/int16 PCM chunks via vendored liblc3 WASM, with frame-boundary reassembly, PLC loss concealment, and arithmetic re-synchronisation. |
 | `sendRawCommand` | `sendRawCommand(packet: Uint8Array, options?: RawCommandOptions): Promise<void>` | Serialized escape hatch to send custom packets to `'left'`, `'right'`, or `'both'`. |
 | `clearScreen` | `clearScreen(): Promise<void>` | Cleans up any active pager/scroller and sends the `0x18` clear/exit command to both connected arms. |
 | `setBrightness` | `setBrightness(level: number, auto?: boolean): Promise<void>` | Sets display brightness (`0`–`42`) or enables auto-brightness on the right arm. |
