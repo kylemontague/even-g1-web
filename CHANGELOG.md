@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-04
+
+### Added
+- 1-bit monochrome `576x136` BMP image/diagram encoder and canvas converter (`even-g1-web/bmp`) with Floyd-Steinberg dithering, luminance thresholding, CRC32-XZ verification, and `client.showBitmap()` (`0x15` / `0x20` / `0x16`).
+- Native notifications (`sendNotification` / `0x4B`), app whitelist (`setNotificationWhitelist` / `0x04`), persistent Quick Notes slots `1..4` (`setQuickNote`, `deleteQuickNote` / `0x1E`), and turn-by-turn Navigation (`startNavigation` / `0x0A`).
+- Display height & depth adjustment (`setDisplayPosition` two-step `0x26 0x08`), dashboard visibility & time/weather sync (`setDashboardVisible` / `0x26 0x07`, `syncDashboard` / `0x06`), head-up angle/mode (`0x0B` / `0x08`), double-tap action (`0x26 0x06`), wear detection (`0x27`), and `sendRawCommand()`.
+- Observer-based Microphone Audio Stream API (`startMicrophone`, `stopMicrophone`, `MicStreamController`, and `audioData` event) for continuous `0xF1` LC3 frame capture with automatic cleanup on `disconnect()`.
+- Silent Mode status query (`requestSilentMode()` / `0x2B`) and `silentMode` event, plus prominent display-wake banner and explicit enable/disable controls in `index.html`.
+- Automatic local date & time synchronization (`0x06 0x16`) on arm connect/reconnect (`autoSyncTime`, default `true`), `syncTime()` helper, and BMP `padding` / `offsetY` positioning controls to avoid waveguide vertical edge clipping.
+- Multi-tab Live Web Bluetooth Playground in `index.html` with interactive `576x136` drawing canvas, diagram presets, image upload, notifications, quick notes, navigation, dashboard sync, display geometry, and live microphone stream observer + `.lc3` export.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

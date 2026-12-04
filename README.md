@@ -2,7 +2,7 @@
 
 Minimal, zero-dependency Web Bluetooth TypeScript SDK for **Even Realities G1** smart glasses.
 
-`even-g1-web` abstracts dual-arm Nordic UART Service (NUS) BLE discovery, left-first ACK sequencing, 25-second keepalive heartbeats, UTF-8-safe multi-packet framing, and TouchBar/sensor decoding into a clean, typed browser API.
+`even-g1-web` abstracts dual-arm Nordic UART Service (NUS) BLE discovery, left-first ACK sequencing, 8-second keepalive heartbeats, UTF-8-safe multi-packet framing, 576×136 1-bit BMP image encoding, microphone LC3 audio streaming, and TouchBar/sensor decoding into a clean, typed browser API.
 
 ---
 
@@ -10,9 +10,10 @@ Minimal, zero-dependency Web Bluetooth TypeScript SDK for **Even Realities G1** 
 
 - **Zero runtime dependencies** — Pure TypeScript compiled to native ES modules (`dist/`) with full `.d.ts` declarations.
 - **Dual-arm orchestration** — Pairs left and right temples independently (as required by Web Bluetooth), tracks per-arm connection state, and sequences left-arm ACKed writes before right-arm writes.
-- **Three display strategies** — Static notices (`0x71`), interactive paginated notes with automatic TouchBar paging (`0x51`), and teleprompter-style scrolling (`0x31`).
-- **Typed hardware & gesture events** — Listen for single/double/triple temple taps, long-press start/end, head tilt up/down, wear-state detection, battery reports, and raw BLE payloads.
-- **Hardened transport** — Serialized GATT write queue, opcode-verified ACK matching, UTF-8 boundary-preserving 180-byte packet chunking, and bounded pagination/wrapping helpers.
+- **Rich display strategies** — Static notices (`0x71`), interactive paginated notes with automatic TouchBar paging (`0x51`), teleprompter scrolling (`0x31`), 576×136 1-bit monochrome BMP images/diagrams (`0x15` / `0x20` / `0x16`), native notifications (`0x4B`), persistent Quick Notes (`0x1E`), and turn-by-turn navigation (`0x0A`).
+- **Display geometry & device settings** — Configure virtual display height (`0..8`) & depth (`1..9`) (`0x26 0x08`), dashboard visibility & time/weather sync (`0x26 0x07` / `0x06`), head-up angle (`0x0B`), head-up mode (`0x08`), double-tap action (`0x26 0x06`), and wear detection (`0x27`).
+- **Microphone LC3 stream observer & hardware events** — Subscribe observers to continuous inbound `0xF1` LC3 audio frames via `startMicrophone()`, plus single/double/triple temple taps, long-press start/end, head tilt up/down, wear-state detection, battery reports, and raw BLE payloads.
+- **Hardened transport** — Serialized GATT write queue, opcode-verified ACK matching, UTF-8 boundary-preserving packet chunking, and bounded pagination/wrapping helpers.
 
 ---
 
@@ -54,7 +55,13 @@ npm install --save-dev @types/web-bluetooth
 
 ### 1. Scanning, Selecting & Connecting Both Arms
 
-Calling `pairArm()` opens the browser's Web Bluetooth device picker filtered to nearby `Even G1` devices so the user can select an arm (pairing if needed) and connect its GATT service. Because Web Bluetooth requires a separate user gesture per device prompt, wire separate buttons for the left and right arms, and optionally call `reconnect()` on load:
+Calling `pairArm()` opens the browser's Web Bluetooth device picker filtered to nearby `Even G1` / `G1_` devices so the user can select an arm (pairing if needed) and connect its GATT service. Because Web Bluetooth requires a separate user gesture per device prompt, wire separate buttons for the left and right arms, and optionally call `reconnect()` on load.
+
+> **First-Time Hardware Pairing Mode:** For initial pairing with a new browser/host, Even G1 requires a physical pairing sequence:
+> 1. Disconnect or turn off Bluetooth on any phone running the Even app so it isn't holding the BLE link.
+> 2. Fold the glasses (**left temple first**), place them in the charging case, plug the case into USB-C power, and wait **5 seconds**.
+> 3. **Open the case lid** (keep the glasses inside the open case) so both arms enter BLE pairing mode.
+> 4. Pair the **Left** arm (`Even G1_..._L_...`), then the **Right** arm (`Even G1_..._R_...`).
 
 ```ts
 import { EvenG1Client } from 'even-g1-web';
@@ -143,16 +150,50 @@ await g1.clearScreen();
 g1.disconnect();
 ```
 
+### 4. Images, Notifications, Navigation, Geometry & Microphone Streaming
+
+```ts
+// Render an image, SVG, <canvas>, RGBA buffer, or raw 576x136 1-bit BMP
+await g1.showBitmap(canvasElement, {
+  dither: 'floyd-steinberg',
+  onProgress: ({ side, percent }) => console.log(`${side}: ${percent}%`),
+});
+
+// Notifications (0x4B), Quick Notes (0x1E), & Display Geometry (0x26 0x08)
+await g1.sendNotification({ title: 'Standup', message: 'Room 4B in 5m' });
+await g1.setQuickNote(1, 'Gate', 'Terminal 2 B14');
+await g1.setDisplayPosition(5, 3); // height 0..8, depth 1..9
+
+// Turn-by-turn navigation card (0x0A)
+const nav = await g1.startNavigation({
+  direction: 'right',
+  turnDistance: '120m',
+  roadName: 'Market Street',
+  timeRemaining: '14 min',
+});
+await nav.arrive('Arrived');
+
+// Microphone LC3 stream observer API (0x0E control + 0xF1 audio frames)
+const mic = await g1.startMicrophone({
+  onData: ({ seq, data }) => decoder.feed(data, seq),
+  onStateChange: (active) => console.log('Mic streaming:', active),
+});
+const unsubExtra = mic.subscribe(({ data }) => console.log('Bytes:', data.length));
+unsubExtra();
+await mic.stop();
+```
+
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 
 ```ts
 const g1 = new EvenG1Client({ writeMode: 'withResponse' });
 ```
 
-You can also import protocol helpers and UUIDs directly via the `./protocol` subpath export:
+You can also import protocol or BMP utilities directly via subpath exports:
 
 ```ts
 import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/protocol';
+import { imageToG1Bmp, encodeMonochromeBmp, crc32 } from 'even-g1-web/bmp';
 ```
 
 ---
@@ -163,7 +204,7 @@ import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/
 
 | Method / Property | Signature | Description |
 | :--- | :--- | :--- |
-| `constructor` | `new EvenG1Client(options?: EvenG1ClientOptions)` | Creates a client. Supports `writeMode?: 'withoutResponse' \| 'withResponse'` (default `'withoutResponse'`). |
+| `constructor` | `new EvenG1Client(options?: EvenG1ClientOptions)` | Creates a client. Supports `writeMode` (`'withoutResponse'` default), `connectTimeoutMs` (`30000`), and `autoSyncTime` (`true` default — syncs local date/time via `0x06` on connect/reconnect). |
 | `connectionState` | `get connectionState(): ConnectionState` | Current `{ left, right, status }` (`'disconnected' \| 'partial' \| 'connected'`). |
 | `on` | `on<K>(event: K, listener): () => void` | Subscribe to an event in `G1EventMap`. Returns an unsubscribe function. |
 | `off` | `off<K>(event: K, listener): void` | Unsubscribe a previously registered listener. |
@@ -173,9 +214,27 @@ import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/
 | `showStaticText` | `showStaticText(text: string, options?: StaticTextOptions): Promise<void>` | Stops any prior active pager/scroller, word-wraps `text`, and displays page 1. Defaults: `mode: 'static'`, `charsPerLine: 40`, `linesPerPage: 5`. |
 | `showPaginatedText` | `showPaginatedText(text: string, options?: PaginatedTextOptions): Promise<PageController>` | Stops any prior active pager/scroller, splits text into pages, displays page 1, and optionally binds left/right single taps to prev/next page. |
 | `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Stops any prior active pager/scroller and streams a sliding 5-line teleprompter window at `lineIntervalMs` (default `1400ms`, min `100ms`). |
+| `showBitmap` | `showBitmap(source: BmpImageSource, options?: BmpSendOptions): Promise<void>` | Converts a canvas, image, RGBA buffer, or raw BMP to 576×136 1-bit monochrome BMP and streams `0x15` → `0x20` → `0x16` CRC32-XZ. |
+| `sendNotification` | `sendNotification(notification: G1Notification): Promise<void>` | Sends a native NCS notification (`0x4B`) chunked at 176 UTF-8 bytes. |
+| `setNotificationWhitelist` | `setNotificationWhitelist(apps: AppWhitelistEntry[]): Promise<void>` | Updates allowed notification app entries (`0x04`). |
+| `setQuickNote` | `setQuickNote(slot: 1 \| 2 \| 3 \| 4, title: string, text: string): Promise<void>` | Adds or updates a persistent dashboard Quick Note (`0x1E`). |
+| `deleteQuickNote` | `deleteQuickNote(slot: 1 \| 2 \| 3 \| 4): Promise<void>` | Deletes a persistent Quick Note (`0x1E`). |
+| `startNavigation` | `startNavigation(info: NavigationInfo, options?: NavigationStartOptions): Promise<NavigationController>` | Starts turn-by-turn navigation (`0x0A`) with optional blank map bootstrap & SYNC keepalive. |
+| `setDashboardVisible` | `setDashboardVisible(visible: boolean, position?: number): Promise<void>` | Shows or hides the G1 dashboard at position `0..8` (`0x26 0x07`). |
+| `syncDashboard` | `syncDashboard(options?: DashboardSyncOptions): Promise<void>` | Syncs local clock, timezone, weather icon, and temperature (`0x06`). |
+| `syncTime` | `syncTime(date?: Date, options?): Promise<void>` | Convenience wrapper calling `syncDashboard()` with the provided or current `Date`. |
+| `setDisplayPosition` | `setDisplayPosition(height: number, depth: number, options?: DisplayPositionOptions): Promise<void>` | Sets virtual height (`0..8`) & depth (`1..9`) using two-step preview → commit (`0x26 0x08`). |
+| `setHeadUpAngle` | `setHeadUpAngle(angle: number): Promise<void>` | Sets head-tilt wake angle (`0..60°`, `0x0B`). |
+| `setHeadUpMode` | `setHeadUpMode(mode: HeadUpMode): Promise<void>` | Sets head-up tilt behavior (`'dashboard' \| 'none'`, `0x08`). |
+| `setDoubleTapAction` | `setDoubleTapAction(action: DoubleTapAction): Promise<void>` | Sets persistent double-tap temple action (`0x26 0x06`). |
+| `setWearDetection` | `setWearDetection(enabled: boolean): Promise<void>` | Enables or disables wear detection (`0x27`). |
+| `startMicrophone` | `startMicrophone(observer?, options?): Promise<MicStreamController>` | Opens mic (`0x0E`), subscribes observer(s) to continuous `0xF1` LC3 frames, and returns stream controls. |
+| `stopMicrophone` | `stopMicrophone(side?: ArmSide): Promise<void>` | Stops microphone capture (`0x0E 0x00`) and clears active observers. |
+| `sendRawCommand` | `sendRawCommand(packet: Uint8Array, options?: RawCommandOptions): Promise<void>` | Serialized escape hatch to send custom packets to `'left'`, `'right'`, or `'both'`. |
 | `clearScreen` | `clearScreen(): Promise<void>` | Cleans up any active pager/scroller and sends the `0x18` clear/exit command to both connected arms. |
 | `setBrightness` | `setBrightness(level: number, auto?: boolean): Promise<void>` | Sets display brightness (`0`–`42`) or enables auto-brightness on the right arm. |
-| `setSilentMode` | `setSilentMode(enabled: boolean): Promise<void>` | Toggles silent mode (`0x03`) on both connected arms. |
+| `setSilentMode` | `setSilentMode(enabled: boolean): Promise<void>` | Toggles silent mode (`0x03`) on both connected arms (`0x0C` on, `0x0A` off). |
+| `requestSilentMode` | `requestSilentMode(side?: ArmSide): Promise<void>` | Queries current Silent Mode state (`0x2B`); result arrives via `'silentMode'` event. |
 | `requestBattery` | `requestBattery(side?: ArmSide): Promise<void>` | Queries battery percentage (`0x2C`, default `'right'`). Result arrives via `'battery'` event. |
 
 ### Display Modes (`TextDisplayMode`)
@@ -197,6 +256,8 @@ import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/
 | `headTilt` | `{ side: ArmSide; direction: 'up' \| 'down' }` | Head-up (`0x02`) or head-down (`0x03`) dashboard gesture. |
 | `wearState` | `{ side: ArmSide; worn: boolean }` | Glasses put on (`0x06`) or taken off (`0x07`). |
 | `battery` | `{ side: ArmSide; percent: number }` | Battery percentage (`0`–`100`) returned after `requestBattery()`. |
+| `silentMode` | `{ side: ArmSide; enabled: boolean }` | Current Silent Mode status returned after `requestSilentMode()` (`0x2B`). |
+| `audioData` | `{ side: ArmSide; seq: number; data: Uint8Array; timestamp: number }` | Defensive copy of inbound `0xF1` LC3 audio frames while microphone streaming is active. |
 | `raw` | `{ side: ArmSide; opcode: number; payload: Uint8Array }` | Escape hatch receiving a defensive copy of every inbound NUS notification. |
 
 ---
@@ -207,7 +268,8 @@ import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/
   - Service: `6e400001-b5a3-f393-e0a9-e50e24dcca9e`
   - TX (write to glasses): `6e400002-b5a3-f393-e0a9-e50e24dcca9e`
   - RX (notify from glasses): `6e400003-b5a3-f393-e0a9-e50e24dcca9e`
-- **Dual-arm ordering & keepalive:** Text packets (`0x4E`, max 180 UTF-8 bytes per chunk, max 255 chunks per page) are written to the left arm first, waiting up to 150 ms for a matching `0x4E` ACK (`0xC9`/`0xCA`) before writing to the right arm. A `0x25` heartbeat is sent every 25 seconds because G1 firmware drops idle links after ~32 seconds.
+- **Discovery & init handshake:** `pairArm()` filters for both `Even G1` and `G1_` advertisement prefixes, enables RX notifications, and sends `0x4D 0x01` right after notification setup.
+- **Dual-arm ordering & keepalive:** Text packets (`0x4E`, max 180 UTF-8 bytes per chunk, max 255 chunks per page) are written to the left arm first, waiting up to 150 ms for a matching `0x4E` ACK (`0xC9`/`0xCA`) before writing to the right arm. A `0x25` heartbeat is sent every 8 seconds because G1 firmware drops idle links after ~32 seconds.
 - **Write mode option:** `EvenG1Client` defaults to `writeMode: 'withoutResponse'`. Pass `new EvenG1Client({ writeMode: 'withResponse' })` if a host Bluetooth stack rejects unacknowledged writes.
 - **Automatic display session cleanup:** Calling `showStaticText()`, `showPaginatedText()`, `showScrollingText()`, `clearScreen()`, or `disconnect()` automatically tears down any previously active pager tap binding or teleprompter interval.
 
@@ -216,7 +278,7 @@ import { wrapLines, paginateLines, NUS_SERVICE_UUID, OPCODE } from 'even-g1-web/
 ## Security Considerations
 
 - **HTTPS required:** Web Bluetooth is restricted to secure contexts (`https://` or `localhost`), protecting application code from active network tampering.
-- **BLE peripheral trust:** The Even G1 NUS protocol does not include application-layer cryptographic authentication. Pairing relies on the browser's Web Bluetooth device picker and OS BLE bonding; `requestDevice` filters by `namePrefix: 'Even G1'`, so users should confirm they select their own glasses in crowded environments.
+- **BLE peripheral trust & physical pairing gate:** Even G1 hardware only enters open BLE pairing mode when docked in a plugged-in charging case for ~5 seconds with the lid opened, preventing unauthorized drive-by pairing in public. However, the NUS protocol itself does not add application-layer cryptographic authentication once connected, and `requestDevice` filters by `namePrefix: 'Even G1'` / `'G1_'`, so users should still confirm they select their own glasses in crowded environments.
 - **Display confidentiality:** Avoid sending secrets, one-time codes, or sensitive personal data to the glasses display if bystanders or shared hardware could observe them.
 - **Input & transport hardening:** The SDK validates `ArmSide`, brightness finiteness, page/packet bounds (max 255 chunks/page), UTF-8 multi-byte boundaries, and battery ranges (`0`–`100`), serializes concurrent GATT writes, isolates listener exceptions, and clones `raw` notification buffers.
 

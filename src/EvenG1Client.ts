@@ -1,26 +1,70 @@
+import { imageToG1Bmp } from './bmp.js';
 import {
   NUS_RX_CHAR_UUID,
   NUS_SERVICE_UUID,
   NUS_TX_CHAR_UUID,
+  OPCODE,
   buildBatteryQueryPacket,
+  buildBmpPackets,
   buildBrightnessPacket,
   buildClearPacket,
+  buildDashboardTimeSyncPacket,
+  buildDashboardVisibilityPacket,
+  buildDisplayPositionPacket,
+  buildDoubleTapActionPacket,
+  buildHeadUpAnglePacket,
+  buildHeadUpModePacket,
   buildHeartbeatPacket,
+  buildInitPacket,
+  buildMicControlPacket,
+  buildNavArrivedPacket,
+  buildNavBlankMiniMap,
+  buildNavBlankPanoramicMap,
+  buildNavExitPacket,
+  buildNavInitPacket,
+  buildNavMiniMapPackets,
+  buildNavPanoramicPackets,
+  buildNavSyncPacket,
+  buildNavTripStatusPacket,
+  buildNotificationPackets,
+  buildQuickNoteAddPacket,
+  buildQuickNoteDeletePacket,
   buildSilentModePacket,
+  buildSilentModeQueryPacket,
   buildTextPackets,
+  buildWearDetectionPacket,
+  buildWhitelistPackets,
   decodeInboundPacket,
   detectSideFromName,
+  isEvenG1DeviceName,
   paginateLines,
   wrapLines,
 } from './protocol.js';
 import type {
+  AppWhitelistEntry,
   ArmSide,
   BleWriteMode,
+  BmpImageSource,
+  BmpSendOptions,
   ConnectionState,
+  DashboardSyncOptions,
+  DisplayPositionOptions,
+  DoubleTapAction,
   EvenG1ClientOptions,
   G1EventMap,
+  G1Notification,
+  HeadUpMode,
+  MicAudioChunk,
+  MicStreamController,
+  MicStreamObserver,
+  MicStreamOptions,
+  NavigationController,
+  NavigationInfo,
+  NavigationStartOptions,
   PageController,
   PaginatedTextOptions,
+  QuickNoteSlot,
+  RawCommandOptions,
   ScrollController,
   ScrollingTextOptions,
   StaticTextOptions,
@@ -42,6 +86,15 @@ interface AckWaiter {
 
 type Listener<K extends keyof G1EventMap> = (payload: G1EventMap[K]) => void;
 
+class GattTimeoutError extends Error {
+  constructor(step: string, deviceName: string | undefined, timeoutMs: number) {
+    super(
+      `Timed out during ${step} for "${deviceName ?? 'Even G1'}" after ${timeoutMs}ms. For first-time pairing, place the glasses in the plugged-in charging case for 5s, open the lid to enter pairing mode, and ensure no phone or other app is connected.`,
+    );
+    this.name = 'GattTimeoutError';
+  }
+}
+
 function assertArmSide(side: ArmSide): void {
   if (side !== 'left' && side !== 'right') {
     throw new RangeError(`Invalid arm side: ${String(side)}. Expected 'left' or 'right'.`);
@@ -50,14 +103,22 @@ function assertArmSide(side: ArmSide): void {
 
 export class EvenG1Client {
   private readonly writeMode: BleWriteMode;
+  private readonly connectTimeoutMs: number;
+  private readonly autoSyncTime: boolean;
   private arms: Partial<Record<ArmSide, ArmConnection>> = {};
   private listeners = new Map<keyof G1EventMap, Set<Listener<any>>>();
   private ackWaiters: Partial<Record<ArmSide, AckWaiter>> = {};
   private txQueue: Promise<void> = Promise.resolve();
 
   private activeDisplayCleanup: (() => void) | null = null;
+  private activeMicCleanup: (() => void) | null = null;
+  private activeMicSide: ArmSide | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private textSeq = 0;
+  private notifySeq = 0;
+  private settingsSeq = 0;
+  private timeSeq = 0;
+  private navSeq = 0x40;
   private heartbeatSeq = 0;
 
   constructor(options: EvenG1ClientOptions = {}) {
@@ -67,7 +128,15 @@ export class EvenG1Client {
         `Invalid writeMode: ${String(mode)}. Expected 'withoutResponse' or 'withResponse'.`,
       );
     }
+    const timeout = options.connectTimeoutMs ?? 30_000;
+    if (!Number.isFinite(timeout) || timeout <= 0) {
+      throw new RangeError(
+        `Invalid connectTimeoutMs: ${String(options.connectTimeoutMs)}. Expected a positive finite number.`,
+      );
+    }
     this.writeMode = mode;
+    this.connectTimeoutMs = timeout;
+    this.autoSyncTime = options.autoSyncTime ?? true;
   }
 
   // --- Connection State & Events ---
@@ -124,8 +193,8 @@ export class EvenG1Client {
 
     const device = await navigator.bluetooth.requestDevice({
       filters: [
-        { namePrefix: 'Even G1', services: [NUS_SERVICE_UUID] },
         { namePrefix: 'Even G1' },
+        { namePrefix: 'G1_' },
       ],
       optionalServices: [NUS_SERVICE_UUID],
     });
@@ -146,23 +215,68 @@ export class EvenG1Client {
     }
 
     const permitted = await navigator.bluetooth.getDevices();
-    const g1Devices = permitted.filter((d) => d.name?.startsWith('Even G1'));
+    const g1Devices = permitted.filter((d) => isEvenG1DeviceName(d.name));
+    const targets: Partial<Record<ArmSide, BluetoothDevice>> = {};
+    const unassigned: BluetoothDevice[] = [];
 
     for (const device of g1Devices) {
-      const side = detectSideFromName(device.name);
-      if (!side || this.arms[side]?.device.gatt?.connected) continue;
-      try {
-        await this.attachDevice(side, device);
-      } catch {
-        // Device may be out of range or asleep in its case; skip silently.
+      const detected = detectSideFromName(device.name);
+      if (detected) {
+        if (!this.arms[detected]?.device.gatt?.connected && !targets[detected]) {
+          targets[detected] = device;
+        }
+      } else {
+        unassigned.push(device);
       }
     }
+
+    for (const device of unassigned) {
+      const fallbackSide: ArmSide | null =
+        !this.arms.left?.device.gatt?.connected && !targets.left
+          ? 'left'
+          : !this.arms.right?.device.gatt?.connected && !targets.right
+            ? 'right'
+            : null;
+      if (fallbackSide) {
+        targets[fallbackSide] = device;
+      }
+    }
+
+    const reconnectTimeoutMs = Math.min(this.connectTimeoutMs, 10_000);
+    const fallbackTimeoutMs = Math.min(this.connectTimeoutMs, 6_000);
+
+    await Promise.allSettled(
+      (['left', 'right'] as const).map(async (side) => {
+        const device = targets[side];
+        if (!device) return;
+
+        try {
+          if (device.gatt?.connected) {
+            await this.attachDevice(side, device, reconnectTimeoutMs);
+            return;
+          }
+
+          // Web Bluetooth getDevices() handles normally require observing an advertisement before gatt.connect().
+          const seen = await this.waitForAdvertisement(device, 4_000);
+          if (seen) {
+            await this.attachDevice(side, device, reconnectTimeoutMs);
+            return;
+          }
+
+          // Fallback for browsers without watchAdvertisements() or peripherals already linked by the OS.
+          await this.attachDeviceOnce(side, device, fallbackTimeoutMs);
+        } catch {
+          // Device may be asleep in its case, out of range, or held by another host; skip silently.
+        }
+      }),
+    );
 
     return this.connectionState;
   }
 
   disconnect(): void {
     this.clearActiveDisplay();
+    this.clearActiveMic();
     this.stopHeartbeat();
     for (const side of ['left', 'right'] as const) {
       this.detachArm(side, true);
@@ -170,7 +284,74 @@ export class EvenG1Client {
     this.emit('connectionChange', this.connectionState);
   }
 
-  private async attachDevice(side: ArmSide, device: BluetoothDevice): Promise<void> {
+  private async withTimeout<T>(
+    promise: Promise<T>,
+    step: string,
+    deviceName?: string,
+    timeoutMs = this.connectTimeoutMs,
+  ): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new GattTimeoutError(step, deviceName, timeoutMs));
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  private async waitForAdvertisement(device: BluetoothDevice, timeoutMs = 3_000): Promise<boolean> {
+    if (typeof device.watchAdvertisements !== 'function') {
+      return false;
+    }
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAdvertisement: (() => void) | undefined;
+
+    try {
+      const seenPromise = new Promise<boolean>((resolve) => {
+        onAdvertisement = () => resolve(true);
+        device.addEventListener('advertisementreceived', onAdvertisement, { once: true });
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      });
+      await device.watchAdvertisements({ signal: controller.signal });
+      return await seenPromise;
+    } catch {
+      return false;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      if (onAdvertisement) {
+        device.removeEventListener('advertisementreceived', onAdvertisement);
+      }
+      controller.abort();
+    }
+  }
+
+  private async attachDevice(
+    side: ArmSide,
+    device: BluetoothDevice,
+    timeoutMs = this.connectTimeoutMs,
+  ): Promise<void> {
+    try {
+      await this.attachDeviceOnce(side, device, timeoutMs);
+    } catch (err) {
+      if (err instanceof GattTimeoutError) throw err;
+      // OS BLE bonding or stale GATT sessions can interrupt the first connect; settle briefly and retry once.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await this.attachDeviceOnce(side, device, timeoutMs);
+    }
+  }
+
+  private async attachDeviceOnce(
+    side: ArmSide,
+    device: BluetoothDevice,
+    timeoutMs = this.connectTimeoutMs,
+  ): Promise<void> {
     if (!device.gatt) {
       throw new Error('Bluetooth device does not expose a GATT server.');
     }
@@ -179,42 +360,101 @@ export class EvenG1Client {
       this.detachArm(side, false);
     }
 
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(NUS_SERVICE_UUID);
-    const tx = await service.getCharacteristic(NUS_TX_CHAR_UUID);
-    const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
+    let rx: BluetoothRemoteGATTCharacteristic | undefined;
+    let onNotify: ((e: Event) => void) | undefined;
+    let onDisconnect: (() => void) | undefined;
 
-    const onNotify = (event: Event) => {
-      const value = (event.target as BluetoothRemoteGATTCharacteristic).value;
-      if (!value) return;
-      const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-      this.handleInbound(side, bytes);
-    };
-
-    const onDisconnect = () => {
-      this.detachArm(side, false);
-      if (this.connectionState.status === 'disconnected') {
-        this.stopHeartbeat();
-      }
-      this.emit('connectionChange', this.connectionState);
-    };
-
-    rx.addEventListener('characteristicvaluechanged', onNotify);
-    device.addEventListener('gattserverdisconnected', onDisconnect);
     try {
-      await rx.startNotifications();
+      const server = await this.withTimeout(
+        device.gatt.connect(),
+        'gatt.connect',
+        device.name,
+        timeoutMs,
+      );
+
+      if (!device.gatt.connected || server.connected === false) {
+        throw new Error('GATT server disconnected immediately after connect.');
+      }
+
+      const service = await this.withTimeout(
+        server.getPrimaryService(NUS_SERVICE_UUID),
+        'getPrimaryService(NUS)',
+        device.name,
+        timeoutMs,
+      );
+      const tx = await this.withTimeout(
+        service.getCharacteristic(NUS_TX_CHAR_UUID),
+        'getCharacteristic(TX)',
+        device.name,
+        timeoutMs,
+      );
+      rx = await this.withTimeout(
+        service.getCharacteristic(NUS_RX_CHAR_UUID),
+        'getCharacteristic(RX)',
+        device.name,
+        timeoutMs,
+      );
+
+      onNotify = (event: Event) => {
+        const value = (event.target as BluetoothRemoteGATTCharacteristic).value;
+        if (!value) return;
+        const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+        this.handleInbound(side, bytes);
+      };
+
+      onDisconnect = () => {
+        if (this.activeMicSide === side) {
+          this.clearActiveMic();
+        }
+        this.detachArm(side, false);
+        if (this.connectionState.status === 'disconnected') {
+          this.stopHeartbeat();
+        }
+        this.emit('connectionChange', this.connectionState);
+      };
+
+      rx.addEventListener('characteristicvaluechanged', onNotify);
+      device.addEventListener('gattserverdisconnected', onDisconnect);
+      await this.withTimeout(
+        rx.startNotifications(),
+        'startNotifications(RX)',
+        device.name,
+        timeoutMs,
+      );
+      await this.withTimeout(
+        this.writeCharacteristic(tx, buildInitPacket()),
+        'init(0x4D)',
+        device.name,
+        timeoutMs,
+      );
+      if (this.autoSyncTime) {
+        const seq = (this.timeSeq = (this.timeSeq + 1) & 0xff);
+        await this.withTimeout(
+          this.writeCharacteristic(tx, buildDashboardTimeSyncPacket({ date: new Date() }, seq)),
+          'timeSync(0x06)',
+          device.name,
+          timeoutMs,
+        );
+      }
+
+      this.arms[side] = { device, tx, rx, onNotify, onDisconnect };
+      this.ensureHeartbeat();
+      this.emit('connectionChange', this.connectionState);
     } catch (err) {
-      rx.removeEventListener('characteristicvaluechanged', onNotify);
-      device.removeEventListener('gattserverdisconnected', onDisconnect);
-      if (device.gatt.connected) {
+      if (rx && onNotify) {
+        rx.removeEventListener('characteristicvaluechanged', onNotify);
+      }
+      if (onDisconnect) {
+        device.removeEventListener('gattserverdisconnected', onDisconnect);
+      }
+      try {
+        // Call disconnect() unconditionally so pending CoreBluetooth/Web Bluetooth connects are cancelled on timeout.
         device.gatt.disconnect();
+      } catch {
+        // Ignore disconnect errors during cleanup.
       }
       throw err;
     }
-
-    this.arms[side] = { device, tx, rx, onNotify, onDisconnect };
-    this.ensureHeartbeat();
-    this.emit('connectionChange', this.connectionState);
   }
 
   private detachArm(side: ArmSide, disconnectGatt: boolean): void {
@@ -241,6 +481,21 @@ export class EvenG1Client {
     const cleanup = this.activeDisplayCleanup;
     this.activeDisplayCleanup = null;
     cleanup?.();
+  }
+
+  private clearActiveMic(): void {
+    const cleanup = this.activeMicCleanup;
+    this.activeMicCleanup = null;
+    this.activeMicSide = null;
+    cleanup?.();
+  }
+
+  private reportObserverError(err: unknown): void {
+    if (typeof reportError === 'function') {
+      reportError(err);
+    } else {
+      console.error(err);
+    }
   }
 
   /** Displays a single static screen of wrapped text (truncated to 1 page). */
@@ -408,10 +663,444 @@ export class EvenG1Client {
     await this.enqueueTx(() => this.sendBothArms(buildSilentModePacket(enabled)));
   }
 
+  /** Queries current Silent Mode status (`0x2B`); result arrives via `'silentMode'` event. */
+  async requestSilentMode(side?: ArmSide): Promise<void> {
+    if (side !== undefined) {
+      assertArmSide(side);
+    }
+    const targetSide: ArmSide =
+      side ?? (this.arms.right?.device.gatt?.connected ? 'right' : 'left');
+    await this.enqueueTx(() => this.writeArm(targetSide, buildSilentModeQueryPacket()));
+  }
+
   /** Requests battery percentage; results arrive via the 'battery' event. */
   async requestBattery(side: ArmSide = 'right'): Promise<void> {
     assertArmSide(side);
     await this.enqueueTx(() => this.writeArm(side, buildBatteryQueryPacket()));
+  }
+
+  /**
+   * Converts an image, canvas, RGBA buffer, or raw 576x136 1-bit BMP and streams it
+   * to both connected arms (`0x15` packets -> `0x20` end -> `0x16` CRC32-XZ).
+   */
+  async showBitmap(source: BmpImageSource, options: BmpSendOptions = {}): Promise<void> {
+    this.clearActiveDisplay();
+    const bmp = await imageToG1Bmp(source, options);
+    const { dataPackets, endPacket, crcPacket } = buildBmpPackets(bmp);
+    const rawDelay = options.packetDelayMs ?? 8;
+    const packetDelayMs = Number.isFinite(rawDelay)
+      ? Math.max(0, Math.min(100, Math.floor(rawDelay)))
+      : 8;
+
+    await this.enqueueTx(async () => {
+      for (const side of ['left', 'right'] as const) {
+        if (!this.arms[side]?.device.gatt?.connected) continue;
+
+        for (let i = 0; i < dataPackets.length; i++) {
+          await this.writeArm(side, dataPackets[i]);
+          if (options.onProgress) {
+            try {
+              options.onProgress({
+                side,
+                sentPackets: i + 1,
+                totalPackets: dataPackets.length,
+                percent: Math.round(((i + 1) / dataPackets.length) * 100),
+              });
+            } catch (err) {
+              this.reportObserverError(err);
+            }
+          }
+          if (packetDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, packetDelayMs));
+          }
+        }
+
+        const endAck = this.waitForAck(side, OPCODE.BMP_END, 3000);
+        await this.writeArm(side, endPacket);
+        await endAck;
+
+        const crcAck = this.waitForAck(side, OPCODE.BMP_CRC, 2000);
+        await this.writeArm(side, crcPacket);
+        await crcAck;
+      }
+    });
+  }
+
+  /** Sends a native NCS-formatted notification card (`0x4B`, chunked at 176 bytes). */
+  async sendNotification(notification: G1Notification): Promise<void> {
+    const seq = (this.notifySeq = (this.notifySeq + 1) & 0xff);
+    const packets = buildNotificationPackets(notification, seq);
+    await this.enqueueTx(async () => {
+      for (const packet of packets) {
+        await this.sendBothArms(packet, true);
+      }
+    });
+  }
+
+  /** Updates the glasses' app notification whitelist (`0x04`). */
+  async setNotificationWhitelist(apps: AppWhitelistEntry[]): Promise<void> {
+    const packets = buildWhitelistPackets(apps);
+    await this.enqueueTx(async () => {
+      for (const packet of packets) {
+        await this.sendBothArms(packet, true);
+      }
+    });
+  }
+
+  /** Adds or updates a persistent Quick Note (`0x1E`) in slot `1..4`. */
+  async setQuickNote(slot: QuickNoteSlot, title: string, text: string): Promise<void> {
+    const packet = buildQuickNoteAddPacket(slot, title, text);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Deletes a persistent Quick Note (`0x1E`) in slot `1..4`. */
+  async deleteQuickNote(slot: QuickNoteSlot): Promise<void> {
+    const packet = buildQuickNoteDeletePacket(slot);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /**
+   * Adjusts virtual display height (`0..8`) and depth (`1..9`) using the firmware's
+   * two-step preview (`preview=1`) and commit (`preview=0`) sequence (`0x26 0x08`).
+   */
+  async setDisplayPosition(
+    height: number,
+    depth: number,
+    options: DisplayPositionOptions = {},
+  ): Promise<void> {
+    const rawDelay = options.commitDelayMs ?? 350;
+    const commitDelayMs = Number.isFinite(rawDelay)
+      ? Math.max(0, Math.min(5000, Math.floor(rawDelay)))
+      : 350;
+
+    const previewSeq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const previewPacket = buildDisplayPositionPacket(height, depth, true, previewSeq);
+    const commitSeq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const commitPacket = buildDisplayPositionPacket(height, depth, false, commitSeq);
+
+    await this.enqueueTx(async () => {
+      await this.sendBothArms(previewPacket);
+      if (commitDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, commitDelayMs));
+      }
+      await this.sendBothArms(commitPacket);
+    });
+  }
+
+  /** Shows or hides the G1 dashboard at position `0..8` (`0x26 0x07`). */
+  async setDashboardVisible(visible: boolean, position = 0): Promise<void> {
+    const seq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const packet = buildDashboardVisibilityPacket(visible, position, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Syncs local clock, timezone, weather icon, and temperature to the dashboard (`0x06`). */
+  async syncDashboard(options: DashboardSyncOptions = {}): Promise<void> {
+    const seq = (this.timeSeq = (this.timeSeq + 1) & 0xff);
+    const packet = buildDashboardTimeSyncPacket(options, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Synchronizes the glasses' local date and time (`0x06 0x16`). Called automatically on connect unless `autoSyncTime: false`. */
+  async syncTime(
+    date: Date = new Date(),
+    options: Omit<DashboardSyncOptions, 'date'> = {},
+  ): Promise<void> {
+    await this.syncDashboard({ ...options, date });
+  }
+
+  /** Configures head-up wake angle (`0..60` degrees, `0x0B`). */
+  async setHeadUpAngle(angle: number): Promise<void> {
+    const packet = buildHeadUpAnglePacket(angle);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Configures persistent head-up display mode (`'dashboard' | 'none'`, `0x08`). */
+  async setHeadUpMode(mode: HeadUpMode): Promise<void> {
+    const packet = buildHeadUpModePacket(mode);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Configures persistent double-tap temple gesture action (`0x26 0x06`). */
+  async setDoubleTapAction(action: DoubleTapAction): Promise<void> {
+    const seq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const packet = buildDoubleTapActionPacket(action, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Enables or disables optical/capacitive wear detection (`0x27`). */
+  async setWearDetection(enabled: boolean): Promise<void> {
+    const packet = buildWearDetectionPacket(enabled);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /**
+   * Starts a turn-by-turn navigation card session (`0x0A`) with optional blank map bootstrap
+   * and periodic master SYNC keepalive, returning a controller for updates and arrival/exit.
+   */
+  async startNavigation(
+    info: NavigationInfo,
+    options: NavigationStartOptions = {},
+  ): Promise<NavigationController> {
+    this.clearActiveDisplay();
+
+    const bootstrapMaps = options.bootstrapMaps ?? true;
+    const rawDelay = options.packetDelayMs ?? 4;
+    const packetDelayMs = Number.isFinite(rawDelay)
+      ? Math.max(0, Math.min(50, Math.floor(rawDelay)))
+      : 4;
+    const rawSyncMs = options.syncIntervalMs ?? 5000;
+    const syncIntervalMs = Number.isFinite(rawSyncMs) ? Math.max(0, Math.floor(rawSyncMs)) : 5000;
+
+    const nextSeq = () => {
+      const s = this.navSeq & 0xff;
+      this.navSeq = (this.navSeq + 1) & 0xff;
+      return s;
+    };
+
+    const sendMapSequence = async (miniMap: Uint8Array, panoramic: Uint8Array) => {
+      const miniRes = buildNavMiniMapPackets(this.navSeq, miniMap);
+      this.navSeq = miniRes.nextSeq;
+      const panoRes = buildNavPanoramicPackets(this.navSeq, panoramic);
+      this.navSeq = panoRes.nextSeq;
+      const allMapPackets = [...miniRes.packets, ...panoRes.packets];
+
+      for (const side of ['left', 'right'] as const) {
+        if (!this.arms[side]?.device.gatt?.connected) continue;
+        for (const packet of allMapPackets) {
+          await this.writeArm(side, packet);
+          if (packetDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, packetDelayMs));
+          }
+        }
+      }
+    };
+
+    const initialTripPacket = buildNavTripStatusPacket(nextSeq(), info);
+    await this.enqueueTx(async () => {
+      await this.sendBothArms(buildClearPacket());
+      await this.sendBothArms(buildNavInitPacket(nextSeq()));
+      await this.sendBothArms(buildNavSyncPacket(nextSeq()));
+      if (bootstrapMaps) {
+        const mini = options.miniMapBytes ?? buildNavBlankMiniMap();
+        const pano = options.panoramicMapBytes ?? buildNavBlankPanoramicMap();
+        await sendMapSequence(mini, pano);
+      }
+      await this.sendBothArms(initialTripPacket);
+      await this.sendBothArms(buildNavSyncPacket(nextSeq()));
+    });
+
+    let active = true;
+    let syncTimer: ReturnType<typeof setInterval> | null = null;
+
+    const stopTimerOnly = () => {
+      active = false;
+      if (syncTimer !== null) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+      if (this.activeDisplayCleanup === stopTimerOnly) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+
+    this.activeDisplayCleanup = stopTimerOnly;
+
+    if (syncIntervalMs > 0) {
+      syncTimer = setInterval(() => {
+        if (!active) return;
+        const targetSide: ArmSide = this.arms.right?.device.gatt?.connected ? 'right' : 'left';
+        const packet = buildNavSyncPacket(nextSeq());
+        void this.enqueueTx(() => this.writeArm(targetSide, packet)).catch(() => {});
+      }, syncIntervalMs);
+    }
+
+    return {
+      get isActive() {
+        return active;
+      },
+      update: async (nextInfo: NavigationInfo) => {
+        if (!active) return;
+        const tripPacket = buildNavTripStatusPacket(nextSeq(), nextInfo);
+        await this.enqueueTx(async () => {
+          await this.sendBothArms(tripPacket);
+          await this.sendBothArms(buildNavSyncPacket(nextSeq()));
+        });
+      },
+      arrive: async (prompt = 'Arrived') => {
+        if (!active) return;
+        const arrivedPacket = buildNavArrivedPacket(nextSeq(), prompt);
+        stopTimerOnly();
+        await this.enqueueTx(() => this.sendBothArms(arrivedPacket));
+      },
+      stop: async () => {
+        const wasActive = active;
+        stopTimerOnly();
+        if (!wasActive) return;
+        await this.enqueueTx(async () => {
+          await this.sendBothArms(buildNavExitPacket(nextSeq()));
+          await this.sendBothArms(buildClearPacket());
+        });
+      },
+    };
+  }
+
+  /**
+   * Opens the glasses microphone (`0x0E 0x01`), subscribes optional initial observer(s) to
+   * continuous inbound LC3 audio frames (`0xF1`), and returns a stream controller.
+   */
+  async startMicrophone(
+    observer?: MicStreamObserver | ((chunk: MicAudioChunk) => void),
+    options: MicStreamOptions = {},
+  ): Promise<MicStreamController> {
+    if (options.side !== undefined) {
+      assertArmSide(options.side);
+    }
+    const targetSide: ArmSide =
+      options.side ??
+      (this.arms.right?.device.gatt?.connected
+        ? 'right'
+        : this.arms.left?.device.gatt?.connected
+          ? 'left'
+          : 'right');
+
+    this.clearActiveMic();
+
+    const observers = new Set<MicStreamObserver>();
+    const normalizeObserver = (
+      obs: MicStreamObserver | ((chunk: MicAudioChunk) => void),
+    ): MicStreamObserver => (typeof obs === 'function' ? { onData: obs } : obs);
+
+    if (observer) {
+      observers.add(normalizeObserver(observer));
+    }
+
+    let active = true;
+    let packetCount = 0;
+    let bytesReceived = 0;
+
+    const unsubscribeAudio = this.on('audioData', (chunk) => {
+      if (!active) return;
+      packetCount += 1;
+      bytesReceived += chunk.data.length;
+      for (const entry of Array.from(observers)) {
+        try {
+          entry.onData(chunk);
+        } catch (err) {
+          if (entry.onError) {
+            try {
+              entry.onError(err instanceof Error ? err : new Error(String(err)));
+            } catch (nestedErr) {
+              this.reportObserverError(nestedErr);
+            }
+          } else {
+            this.reportObserverError(err);
+          }
+        }
+      }
+    });
+
+    const teardown = () => {
+      if (!active) return;
+      active = false;
+      unsubscribeAudio();
+      for (const entry of Array.from(observers)) {
+        try {
+          entry.onStateChange?.(false);
+        } catch (err) {
+          this.reportObserverError(err);
+        }
+      }
+      observers.clear();
+      if (this.activeMicCleanup === teardown) {
+        this.activeMicCleanup = null;
+        this.activeMicSide = null;
+      }
+    };
+
+    this.activeMicSide = targetSide;
+    this.activeMicCleanup = teardown;
+
+    try {
+      await this.enqueueTx(async () => {
+        if (this.arms[targetSide]?.device.gatt?.connected) {
+          const ack = this.waitForAck(targetSide, OPCODE.MIC_CONTROL, 1000);
+          await this.writeArm(targetSide, buildMicControlPacket(true));
+          await ack;
+        } else {
+          await this.writeArm(targetSide, buildMicControlPacket(true));
+        }
+      });
+    } catch (err) {
+      teardown();
+      throw err;
+    }
+
+    for (const entry of Array.from(observers)) {
+      try {
+        entry.onStateChange?.(true);
+      } catch (err) {
+        this.reportObserverError(err);
+      }
+    }
+
+    return {
+      get isActive() {
+        return active;
+      },
+      get side() {
+        return targetSide;
+      },
+      get packetCount() {
+        return packetCount;
+      },
+      get bytesReceived() {
+        return bytesReceived;
+      },
+      subscribe: (nextObserver) => {
+        const normalized = normalizeObserver(nextObserver);
+        if (!active) {
+          try {
+            normalized.onStateChange?.(false);
+          } catch (err) {
+            this.reportObserverError(err);
+          }
+          return () => {};
+        }
+        observers.add(normalized);
+        return () => {
+          observers.delete(normalized);
+        };
+      },
+      stop: async () => {
+        const wasActive = active;
+        teardown();
+        if (wasActive && this.arms[targetSide]?.device.gatt?.connected) {
+          await this.stopMicrophone(targetSide);
+        }
+      },
+    };
+  }
+
+  /** Stops microphone streaming (`0x0E 0x00`) and tears down any active mic observers. */
+  async stopMicrophone(side?: ArmSide): Promise<void> {
+    if (side !== undefined) {
+      assertArmSide(side);
+    }
+    const targetSide: ArmSide = side ?? this.activeMicSide ?? 'right';
+    this.clearActiveMic();
+    await this.enqueueTx(() => this.writeArm(targetSide, buildMicControlPacket(false)));
+  }
+
+  /** Low-level escape hatch to write a raw packet to `'left'`, `'right'`, or `'both'` arms. */
+  async sendRawCommand(packet: Uint8Array, options: RawCommandOptions = {}): Promise<void> {
+    const target = options.target ?? 'both';
+    if (target !== 'both') {
+      assertArmSide(target);
+      await this.enqueueTx(() => this.writeArm(target, packet));
+      return;
+    }
+    await this.enqueueTx(() => this.sendBothArms(packet, Boolean(options.waitForLeftAck)));
   }
 
   // --- Low-Level Transport & Keepalive ---
@@ -463,10 +1152,17 @@ export class EvenG1Client {
   private async writeArm(side: ArmSide, data: Uint8Array): Promise<void> {
     const arm = this.arms[side];
     if (!arm?.device.gatt?.connected) return;
+    await this.writeCharacteristic(arm.tx, data);
+  }
+
+  private async writeCharacteristic(
+    tx: BluetoothRemoteGATTCharacteristic,
+    data: Uint8Array,
+  ): Promise<void> {
     if (this.writeMode === 'withResponse') {
-      await arm.tx.writeValueWithResponse(data as BufferSource);
+      await tx.writeValueWithResponse(data as BufferSource);
     } else {
-      await arm.tx.writeValueWithoutResponse(data as BufferSource);
+      await tx.writeValueWithoutResponse(data as BufferSource);
     }
   }
 
@@ -528,17 +1224,28 @@ export class EvenG1Client {
       case 'battery':
         this.emit('battery', { side: decoded.side, percent: decoded.percent });
         break;
+      case 'silentMode':
+        this.emit('silentMode', { side: decoded.side, enabled: decoded.enabled });
+        break;
+      case 'audioData':
+        this.emit('audioData', {
+          side: decoded.side,
+          seq: decoded.seq,
+          data: decoded.data,
+          timestamp: Date.now(),
+        });
+        break;
     }
   }
 
   private ensureHeartbeat(): void {
     if (this.heartbeatTimer) return;
-    // G1 disconnects after ~32s without a 0x25 heartbeat; pulse every 25s.
+    // G1 firmware drops idle links after ~32s; EvenDemoApp pulses 0x25 every 8s.
     this.heartbeatTimer = setInterval(() => {
       this.heartbeatSeq = (this.heartbeatSeq + 1) & 0xff;
       const packet = buildHeartbeatPacket(this.heartbeatSeq);
       void this.enqueueTx(() => this.sendBothArms(packet, false)).catch(() => {});
-    }, 25_000);
+    }, 8_000);
   }
 
   private stopHeartbeat(): void {

@@ -806,6 +806,42 @@
       gap: 1.25rem;
     }
 
+    .pairing-guide {
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 0.85rem 1.15rem;
+    }
+
+    .pairing-guide summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+      min-block-size: 28px;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .pairing-guide summary::marker {
+      color: var(--accent);
+    }
+
+    .pairing-guide ol {
+      margin: 0.65rem 0 0;
+      padding-inline-start: 1.35rem;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .pairing-guide li + li {
+      margin-block-start: 0.35rem;
+    }
+
+    .pairing-guide strong {
+      color: var(--text);
+    }
+
     .status-bar {
       display: flex;
       flex-wrap: wrap;
@@ -830,6 +866,18 @@
 
     .status-banner[data-tone="warn"] {
       border-color: var(--danger);
+    }
+
+    .status-banner[hidden] {
+      display: none;
+    }
+
+    .silent-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
     }
 
     .arm-badges {
@@ -962,14 +1010,17 @@
     }
 
     textarea,
-    input[type="number"] {
+    input[type="number"],
+    input[type="text"],
+    input[type="file"],
+    select {
       font: inherit;
       font-size: max(1rem, 1em);
       color: var(--text);
       background: var(--bg);
       border: 1.5px solid var(--input-border);
       border-radius: var(--radius-sm);
-      padding: 0.6rem 0.75rem;
+      padding: 0.55rem 0.75rem;
       min-block-size: 42px;
       inline-size: 100%;
     }
@@ -981,8 +1032,137 @@
     }
 
     textarea:user-invalid,
-    input[type="number"]:user-invalid {
+    input[type="number"]:user-invalid,
+    input[type="text"]:user-invalid,
+    select:user-invalid {
       border-color: var(--danger);
+    }
+
+    /* Accessible Playground Tabs (Modern Web Guidance) */
+    .tabs {
+      min-inline-size: 0;
+    }
+
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      gap: 0.25rem;
+      margin-block-end: 0.85rem;
+      border-block-end: 1px solid var(--border);
+      scroll-snap-type: inline proximity;
+      scrollbar-width: thin;
+    }
+
+    .tablist [role="tab"] {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      min-block-size: 42px;
+      padding: 0.55rem 0.9rem;
+      border: 0;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tablist [role="tab"]:hover {
+      color: var(--text);
+    }
+
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+    }
+
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    .tab-panels {
+      display: block;
+    }
+
+    .tab-panels > [role="tabpanel"] {
+      min-inline-size: 0;
+    }
+
+    .tab-panels > [role="tabpanel"][hidden] {
+      display: none;
+    }
+
+    .draw-canvas,
+    .hud-canvas {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+      aspect-ratio: 576 / 136;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--hud-border);
+      background: var(--hud-bg);
+      image-rendering: pixelated;
+    }
+
+    .draw-canvas {
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .hud-canvas[hidden],
+    .hud-lines[hidden],
+    .preset-row[hidden] {
+      display: none;
+    }
+
+    progress {
+      inline-size: 100%;
+      block-size: 0.65rem;
+      accent-color: var(--accent);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 0.5rem;
+      margin-block: 0.65rem;
+    }
+
+    .stat-chip {
+      padding: 0.45rem 0.6rem;
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+    }
+
+    .mic-hex {
+      margin: 0.65rem 0 0;
+      padding: 0.6rem 0.75rem;
+      min-block-size: 4.5rem;
+      max-block-size: 130px;
+      overflow: auto;
+      border-radius: var(--radius-sm);
+      background: var(--code-bg);
+      color: var(--code-text);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .form-divider {
+      margin-block: 1.25rem;
+      border: 0;
+      border-block-start: 1px solid var(--border);
     }
 
     .preset-row,
@@ -1114,7 +1294,7 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="eyebrow">v0.1.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
+          <span class="eyebrow">v0.2.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
           <h1 id="main-content" tabindex="-1">Control Even Realities G1 glasses directly from the browser.</h1>
           <p class="hero-lead">
             A minimal, hardened TypeScript SDK for dual-arm Nordic UART Service (NUS) communication,
@@ -1176,6 +1356,21 @@
             Preview mode works in any browser.
           </p>
 
+          <div id="silent-mode-banner" class="status-banner silent-banner" data-tone="warn" role="status" aria-live="polite" hidden>
+            <span><strong>Silent Mode is ON</strong> &mdash; the G1 lenses are paused/blacked out. Disable Silent Mode to show content on screen.</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-wake-display">Disable Silent Mode</button>
+          </div>
+
+          <details id="pairing-guide" class="pairing-guide" open>
+            <summary>First-time setup: Put your Even G1 into pairing mode (4 steps)</summary>
+            <ol>
+              <li><strong>Disconnect other hosts:</strong> Turn off Bluetooth on your phone (or disconnect/forget the G1 from the Even app) so it isn't holding the BLE link.</li>
+              <li><strong>Dock &amp; charge (5 seconds):</strong> Fold the glasses (<strong>left temple first</strong>), place them into the charging case, plug the case into USB-C power, and wait <strong>5 seconds</strong>.</li>
+              <li><strong>Open the case lid:</strong> Open the lid and keep the glasses inside the open case so both arms enter BLE pairing mode and accept a new host.</li>
+              <li><strong>Pair Left, then Right:</strong> Click <strong>Pair Left Arm</strong> (<code>Even G1_..._L_...</code>), wait for it to connect, then click <strong>Pair Right Arm</strong> (<code>Even G1_..._R_...</code>).</li>
+            </ol>
+          </details>
+
           <div class="status-bar">
             <div class="arm-badges" aria-live="polite">
               <span class="arm-badge" id="badge-left" data-connected="false">&#9675; Left Arm: Disconnected</span>
@@ -1191,98 +1386,442 @@
           </div>
 
           <div class="playground-grid">
-            <div class="panel">
-              <h3>Send Text &amp; Display Strategy</h3>
-              <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
-                <fieldset class="control-group">
-                  <legend>Display mode</legend>
-                  <div class="radio-grid">
-                    <div class="choice-row">
-                      <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
-                      <label for="mode-opt-static">Static (0x71)</label>
-                    </div>
-                    <div class="choice-row">
-                      <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
-                      <label for="mode-opt-interactive">Interactive (0x51)</label>
-                    </div>
-                    <div class="choice-row">
-                      <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
-                      <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
-                    </div>
-                    <div class="choice-row">
-                      <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
-                      <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
-                    </div>
-                  </div>
-                </fieldset>
+            <div class="tabs">
+              <div class="tablist" role="tablist" aria-label="Even G1 SDK playground tools" id="playground-tablist">
+                <button type="button" role="tab" id="tab-text" aria-selected="true" tabindex="0">Text</button>
+                <button type="button" role="tab" id="tab-images" aria-selected="false" tabindex="-1">Images &amp; Diagrams</button>
+                <button type="button" role="tab" id="tab-notify" aria-selected="false" tabindex="-1">Notifications &amp; Notes</button>
+                <button type="button" role="tab" id="tab-nav" aria-selected="false" tabindex="-1">Nav &amp; Dashboard</button>
+                <button type="button" role="tab" id="tab-device" aria-selected="false" tabindex="-1">Geometry &amp; Mic</button>
+              </div>
 
-                <div class="field">
-                  <div class="field-label-row">
-                    <label for="g1-text">Text to display</label>
-                    <div class="preset-row">
-                      <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
-                      <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
-                      <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
-                    </div>
-                  </div>
-                  <span id="g1-text-hint" class="field-hint">
-                    Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
-                  </span>
-                  <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
+              <div class="tab-panels">
+                <div role="tabpanel" id="panel-text" aria-labelledby="tab-text">
+                  <div class="panel">
+                    <h3>Send Text &amp; Display Strategy</h3>
+                    <form id="g1-send-form" class="g1-form" aria-labelledby="playground-heading">
+                      <fieldset class="control-group">
+                        <legend>Display mode</legend>
+                        <div class="radio-grid">
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-static" name="displayMode" value="static" checked>
+                            <label for="mode-opt-static">Static (0x71)</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-interactive" name="displayMode" value="interactive">
+                            <label for="mode-opt-interactive">Interactive (0x51)</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-paginated" name="displayMode" value="paginated">
+                            <label for="mode-opt-paginated">Paginated (0x51 + TouchBar)</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
+                            <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
+                          </div>
+                        </div>
+                      </fieldset>
+
+                      <div class="field">
+                        <div class="field-label-row">
+                          <label for="g1-text">Text to display</label>
+                          <div class="preset-row">
+                            <button type="button" class="btn btn-sm" id="preset-short">Short notice</button>
+                            <button type="button" class="btn btn-sm" id="preset-pages">Multi-page notes</button>
+                            <button type="button" class="btn btn-sm" id="preset-scroll">Teleprompter script</button>
+                          </div>
+                        </div>
+                        <span id="g1-text-hint" class="field-hint">
+                          Word-wrapped automatically using <code>wrapLines</code> and <code>paginateLines</code> (default 40 chars &times; 5 lines).
+                        </span>
+                        <textarea id="g1-text" name="text" rows="5" required aria-describedby="g1-text-hint">Meeting starts in 5 minutes in Room 4B.
 Double-tap either temple to clear the display.</textarea>
+                      </div>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-chars">Chars per line</label>
+                          <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
+                        </div>
+                        <div class="field">
+                          <label for="g1-lines">Lines per page</label>
+                          <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                        </div>
+                      </div>
+
+                      <fieldset class="control-group" id="opt-paginated" hidden>
+                        <legend>Paginated options</legend>
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
+                          <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
+                        </div>
+                      </fieldset>
+
+                      <fieldset class="control-group" id="opt-scrolling" hidden>
+                        <legend>Scrolling options</legend>
+                        <div class="field-row">
+                          <div class="field">
+                            <label for="g1-interval">Line interval (ms)</label>
+                            <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                          </div>
+                          <div class="choice-row">
+                            <input type="checkbox" id="g1-loop" name="loop">
+                            <label for="g1-loop">Loop continuously</label>
+                          </div>
+                        </div>
+                      </fieldset>
+
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
+                        <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
+                      </div>
+
+                      <div class="session-bar" id="g1-session-controls" hidden>
+                        <div class="preset-row" id="g1-pager-bar" hidden>
+                          <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
+                          <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
+                          <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
+                        </div>
+                        <div class="preset-row" id="g1-scroller-bar" hidden>
+                          <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
+                          <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                        </div>
+                        <span class="session-status" id="g1-session-status" aria-live="polite"></span>
+                      </div>
+                    </form>
+                  </div>
                 </div>
 
-                <div class="field-row">
-                  <div class="field">
-                    <label for="g1-chars">Chars per line</label>
-                    <input type="number" id="g1-chars" name="charsPerLine" min="10" max="60" value="40">
-                  </div>
-                  <div class="field">
-                    <label for="g1-lines">Lines per page</label>
-                    <input type="number" id="g1-lines" name="linesPerPage" min="1" max="5" value="5">
+                <div role="tabpanel" id="panel-images" aria-labelledby="tab-images" hidden>
+                  <div class="panel">
+                    <h3>Images &amp; Diagrams (576&times;136 1-bit BMP)</h3>
+                    <form id="g1-bmp-form" class="g1-form">
+                      <div class="field">
+                        <div class="field-label-row">
+                          <label for="g1-draw-canvas">Draw sketch or load a diagram preset</label>
+                          <div class="preset-row">
+                            <button type="button" class="btn btn-sm" id="bmp-preset-flow">Flowchart</button>
+                            <button type="button" class="btn btn-sm" id="bmp-preset-chart">Bar Chart</button>
+                            <button type="button" class="btn btn-sm" id="bmp-preset-grid">Test Grid</button>
+                            <button type="button" class="btn btn-sm" id="bmp-canvas-clear">Blank</button>
+                          </div>
+                        </div>
+                        <canvas id="g1-draw-canvas" class="draw-canvas" width="576" height="136" aria-label="Interactive 576 by 136 drawing canvas"></canvas>
+                      </div>
+
+                      <div class="field">
+                        <label for="g1-bmp-file">Or upload an image / SVG to resize onto 576&times;136</label>
+                        <input type="file" id="g1-bmp-file" name="bmpFile" accept="image/*">
+                      </div>
+
+                      <div class="field">
+                        <label for="g1-bmp-threshold">Luminance threshold (<output for="g1-bmp-threshold" id="g1-bmp-threshold-val">128</output>)</label>
+                        <input type="range" id="g1-bmp-threshold" name="threshold" min="0" max="255" value="128">
+                      </div>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-bmp-padding">Safe inset margin (<output for="g1-bmp-padding" id="g1-bmp-padding-val">8</output>px)</label>
+                          <input type="range" id="g1-bmp-padding" name="padding" min="0" max="24" value="8">
+                        </div>
+                        <div class="field">
+                          <label for="g1-bmp-offset-y">Vertical offset (<output for="g1-bmp-offset-y" id="g1-bmp-offset-y-val">0</output>px)</label>
+                          <input type="range" id="g1-bmp-offset-y" name="offsetY" min="-40" max="40" value="0">
+                        </div>
+                      </div>
+                      <span class="field-hint">Tip: If top/bottom edges clip on your lenses, increase Safe inset margin, shift Vertical offset, or adjust Display Height (0&ndash;8) under <strong>Geometry &amp; Mic</strong>.</span>
+
+                      <fieldset class="control-group">
+                        <legend>1-bit BMP options &amp; fit</legend>
+                        <div class="radio-grid">
+                          <div class="choice-row">
+                            <input type="checkbox" id="g1-bmp-dither" name="dither" checked>
+                            <label for="g1-bmp-dither">Floyd-Steinberg dither</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="checkbox" id="g1-bmp-invert" name="invert">
+                            <label for="g1-bmp-invert">Invert pixels</label>
+                          </div>
+                        </div>
+                        <div class="radio-grid">
+                          <div class="choice-row">
+                            <input type="radio" id="bmp-fit-contain" name="bmpFit" value="contain" checked>
+                            <label for="bmp-fit-contain">Fit: Contain</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="bmp-fit-cover" name="bmpFit" value="cover">
+                            <label for="bmp-fit-cover">Fit: Cover</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="bmp-fit-stretch" name="bmpFit" value="stretch">
+                            <label for="bmp-fit-stretch">Fit: Stretch</label>
+                          </div>
+                        </div>
+                      </fieldset>
+
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" id="g1-bmp-send-btn">Send BMP (0x15)</button>
+                        <button type="button" class="btn" id="g1-bmp-clear-btn">Clear Screen (0x18)</button>
+                      </div>
+
+                      <div class="field">
+                        <div class="field-label-row">
+                          <label for="g1-bmp-progress">Transfer progress</label>
+                          <span id="g1-bmp-status" class="field-hint" role="status" aria-live="polite">Ready (9,854 bytes / 51 packets)</span>
+                        </div>
+                        <progress id="g1-bmp-progress" max="100" value="0"></progress>
+                      </div>
+                    </form>
                   </div>
                 </div>
 
-                <fieldset class="control-group" id="opt-paginated" hidden>
-                  <legend>Paginated options</legend>
-                  <div class="choice-row">
-                    <input type="checkbox" id="g1-bind-touch" name="bindTouchNavigation" checked>
-                    <label for="g1-bind-touch">Bind left/right temple single taps for paging</label>
-                  </div>
-                </fieldset>
+                <div role="tabpanel" id="panel-notify" aria-labelledby="tab-notify" hidden>
+                  <div class="panel">
+                    <h3>Native Notifications (0x4B)</h3>
+                    <form id="g1-notify-form" class="g1-form">
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-notify-app">App / Source Name</label>
+                          <input type="text" id="g1-notify-app" name="displayName" value="Calendar" required>
+                        </div>
+                        <div class="field">
+                          <label for="g1-notify-title">Title</label>
+                          <input type="text" id="g1-notify-title" name="title" value="Design Review" required>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="g1-notify-subtitle">Subtitle (optional)</label>
+                        <input type="text" id="g1-notify-subtitle" name="subtitle" value="Room 4B">
+                      </div>
+                      <div class="field">
+                        <label for="g1-notify-message">Message</label>
+                        <textarea id="g1-notify-message" name="message" rows="2" required>Starts in 5 minutes. Hardware prototypes are ready.</textarea>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Send Notification (0x4B)</button>
+                      </div>
+                    </form>
 
-                <fieldset class="control-group" id="opt-scrolling" hidden>
-                  <legend>Scrolling options</legend>
-                  <div class="field-row">
-                    <div class="field">
-                      <label for="g1-interval">Line interval (ms)</label>
-                      <input type="number" id="g1-interval" name="lineIntervalMs" min="100" max="5000" step="100" value="1400">
+                    <hr class="form-divider">
+
+                    <h3>Persistent Quick Notes (0x1E)</h3>
+                    <form id="g1-note-form" class="g1-form">
+                      <fieldset class="control-group">
+                        <legend>Dashboard note slot (1&ndash;4)</legend>
+                        <div class="radio-grid">
+                          <div class="choice-row">
+                            <input type="radio" id="note-slot-1" name="noteSlot" value="1" checked>
+                            <label for="note-slot-1">Slot 1</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="note-slot-2" name="noteSlot" value="2">
+                            <label for="note-slot-2">Slot 2</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="note-slot-3" name="noteSlot" value="3">
+                            <label for="note-slot-3">Slot 3</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="note-slot-4" name="noteSlot" value="4">
+                            <label for="note-slot-4">Slot 4</label>
+                          </div>
+                        </div>
+                      </fieldset>
+                      <div class="field">
+                        <label for="g1-note-title">Note Title</label>
+                        <input type="text" id="g1-note-title" name="noteTitle" value="Flight Gate" required>
+                      </div>
+                      <div class="field">
+                        <label for="g1-note-text">Note Body</label>
+                        <textarea id="g1-note-text" name="noteText" rows="2" required>Terminal 2, Gate B14 boarding at 14:25</textarea>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save Quick Note (0x1E)</button>
+                        <button type="button" class="btn" id="g1-note-delete-btn">Delete Slot</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-nav" aria-labelledby="tab-nav" hidden>
+                  <div class="panel">
+                    <h3>Turn-by-Turn Navigation (0x0A)</h3>
+                    <form id="g1-nav-form" class="g1-form">
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-nav-dir">Turn Direction</label>
+                          <select id="g1-nav-dir" name="direction">
+                            <option value="straight">Straight (0x02)</option>
+                            <option value="right" selected>Turn Right (0x03)</option>
+                            <option value="left">Turn Left (0x04)</option>
+                            <option value="slightRight">Slight Right (0x05)</option>
+                            <option value="slightLeft">Slight Left (0x06)</option>
+                            <option value="sharpRight">Sharp Right (0x07)</option>
+                            <option value="sharpLeft">Sharp Left (0x08)</option>
+                            <option value="uTurnLeft">U-Turn Left (0x09)</option>
+                            <option value="uTurnRight">U-Turn Right (0x0A)</option>
+                            <option value="merge">Merge (0x0B)</option>
+                            <option value="straightDot">Destination (0x01)</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="g1-nav-turn">Turn Distance</label>
+                          <input type="text" id="g1-nav-turn" name="turnDistance" value="120m">
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="g1-nav-road">Road / Instruction</label>
+                        <input type="text" id="g1-nav-road" name="roadName" value="Market Street">
+                      </div>
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-nav-dist">Total Distance</label>
+                          <input type="text" id="g1-nav-dist" name="distanceRemaining" value="1.4km">
+                        </div>
+                        <div class="field">
+                          <label for="g1-nav-eta">ETA / Time</label>
+                          <input type="text" id="g1-nav-eta" name="timeRemaining" value="14 min">
+                        </div>
+                        <div class="field">
+                          <label for="g1-nav-speed">Speed</label>
+                          <input type="text" id="g1-nav-speed" name="speed" value="4.8km/h">
+                        </div>
+                      </div>
+                      <div class="choice-row">
+                        <input type="checkbox" id="g1-nav-bootstrap" name="bootstrapMaps" checked>
+                        <label for="g1-nav-bootstrap">Bootstrap blank mini/panoramic maps on Start</label>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" id="g1-nav-start-btn">Start Navigation</button>
+                        <button type="button" class="btn" id="g1-nav-update-btn">Update Card</button>
+                        <button type="button" class="btn" id="g1-nav-arrive-btn">Mark Arrived</button>
+                        <button type="button" class="btn" id="g1-nav-stop-btn">Exit Nav</button>
+                      </div>
+                    </form>
+
+                    <hr class="form-divider">
+
+                    <h3>Dashboard &amp; Time Sync (0x26 / 0x06)</h3>
+                    <form id="g1-dashboard-form" class="g1-form">
+                      <div class="field">
+                        <label for="g1-dash-pos">Dashboard Position (<output for="g1-dash-pos" id="g1-dash-pos-val">0</output> / 8)</label>
+                        <div class="hw-row">
+                          <input type="range" id="g1-dash-pos" name="dashPosition" min="0" max="8" value="0">
+                          <button type="button" class="btn btn-sm btn-primary" id="g1-dash-show">Show Dashboard</button>
+                          <button type="button" class="btn btn-sm" id="g1-dash-hide">Hide Dashboard</button>
+                        </div>
+                      </div>
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-dash-temp">Temperature</label>
+                          <input type="number" id="g1-dash-temp" name="temperature" min="-50" max="60" value="18">
+                        </div>
+                        <div class="field">
+                          <label for="g1-dash-unit">Unit</label>
+                          <select id="g1-dash-unit" name="temperatureUnit">
+                            <option value="celsius" selected>Celsius (&deg;C)</option>
+                            <option value="fahrenheit">Fahrenheit (&deg;F)</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="g1-dash-timefmt">Clock</label>
+                          <select id="g1-dash-timefmt" name="timeFormat">
+                            <option value="24h" selected>24-hour</option>
+                            <option value="12h">12-hour</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn">Sync Time &amp; Weather (0x06)</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-device" aria-labelledby="tab-device" hidden>
+                  <div class="panel">
+                    <h3>Display Geometry &amp; Comfort (0x26 0x08 / 0x0B / 0x27)</h3>
+                    <form id="g1-geometry-form" class="g1-form">
+                      <div class="field">
+                        <label for="g1-height">Display Height (<output for="g1-height" id="g1-height-val">4</output> / 8)</label>
+                        <input type="range" id="g1-height" name="height" min="0" max="8" value="4">
+                      </div>
+                      <div class="field">
+                        <label for="g1-depth">Focal Depth (<output for="g1-depth" id="g1-depth-val">3</output> / 9)</label>
+                        <input type="range" id="g1-depth" name="depth" min="1" max="9" value="3">
+                      </div>
+                      <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Apply Height &amp; Depth (0x26 0x08)</button>
+                      </div>
+
+                      <hr class="form-divider">
+
+                      <div class="field">
+                        <label for="g1-headup-angle">Head-Up Angle (<output for="g1-headup-angle" id="g1-headup-angle-val">25</output>&deg;)</label>
+                        <div class="hw-row">
+                          <input type="range" id="g1-headup-angle" name="headUpAngle" min="0" max="60" value="25">
+                          <button type="button" class="btn btn-sm" id="g1-apply-headup-angle">Apply Angle (0x0B)</button>
+                        </div>
+                      </div>
+
+                      <fieldset class="control-group">
+                        <legend>Head-Up Tilt Behavior (0x08)</legend>
+                        <div class="hw-row">
+                          <div class="choice-row">
+                            <input type="radio" id="headup-mode-dash" name="headUpMode" value="dashboard" checked>
+                            <label for="headup-mode-dash">Show G1 Dashboard</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="headup-mode-none" name="headUpMode" value="none">
+                            <label for="headup-mode-none">None (App-handled)</label>
+                          </div>
+                          <button type="button" class="btn btn-sm" id="g1-apply-headup-mode">Apply</button>
+                        </div>
+                      </fieldset>
+
+                      <div class="field-row">
+                        <div class="field">
+                          <label for="g1-double-tap">Double-Tap Action (0x26 0x06)</label>
+                          <select id="g1-double-tap" name="doubleTapAction">
+                            <option value="dashboard" selected>Dashboard (0x04)</option>
+                            <option value="transcribe">Transcribe (0x05)</option>
+                            <option value="teleprompter">Teleprompter (0x03)</option>
+                            <option value="translate">Translate (0x02)</option>
+                            <option value="none">None (0x00)</option>
+                          </select>
+                        </div>
+                        <div class="hw-row" style="align-self: end;">
+                          <button type="button" class="btn btn-sm" id="g1-apply-double-tap">Apply Action</button>
+                        </div>
+                      </div>
+
+                      <div class="hw-row">
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-wear-detect" name="wearDetection" checked>
+                          <label for="g1-wear-detect">Wear detection (0x27)</label>
+                        </div>
+                        <button type="button" class="btn btn-sm" id="g1-apply-wear">Apply</button>
+                      </div>
+                    </form>
+
+                    <hr class="form-divider">
+
+                    <h3>Microphone Stream Observer (0x0E / 0xF1 LC3)</h3>
+                    <p class="field-hint">Streams raw 16 kHz mono LC3 frames from the glasses microphone via <code>client.startMicrophone(observer)</code>.</p>
+                    <div class="form-actions" style="margin-block-start: 0.65rem;">
+                      <button type="button" class="btn btn-primary" id="g1-mic-toggle">Start Mic Stream (0x0E)</button>
+                      <button type="button" class="btn" id="g1-mic-download" disabled>Download .lc3</button>
                     </div>
-                    <div class="choice-row">
-                      <input type="checkbox" id="g1-loop" name="loop">
-                      <label for="g1-loop">Loop continuously</label>
+                    <div class="stat-grid" aria-live="polite">
+                      <div class="stat-chip">State: <strong id="g1-mic-state">idle</strong></div>
+                      <div class="stat-chip">Frames: <strong id="g1-mic-packets">0</strong></div>
+                      <div class="stat-chip">Bytes: <strong id="g1-mic-bytes">0</strong></div>
+                      <div class="stat-chip">Last Seq: <strong id="g1-mic-seq">--</strong></div>
                     </div>
+                    <pre id="g1-mic-hex" class="mic-hex" aria-label="Latest LC3 audio packet hex preview">No audio frames captured yet.</pre>
                   </div>
-                </fieldset>
-
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="g1-send-btn">Send to Glasses</button>
-                  <button type="button" class="btn" id="g1-clear-btn">Clear Screen (0x18)</button>
                 </div>
-
-                <div class="session-bar" id="g1-session-controls" hidden>
-                  <div class="preset-row" id="g1-pager-bar" hidden>
-                    <button type="button" class="btn btn-sm" id="g1-prev-page">Prev Page</button>
-                    <button type="button" class="btn btn-sm" id="g1-next-page">Next Page</button>
-                    <button type="button" class="btn btn-sm" id="g1-unbind-pager">Unbind Pager</button>
-                  </div>
-                  <div class="preset-row" id="g1-scroller-bar" hidden>
-                    <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
-                    <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
-                  </div>
-                  <span class="session-status" id="g1-session-status" aria-live="polite"></span>
-                </div>
-              </form>
+              </div>
             </div>
 
             <div class="side-stack">
@@ -1294,6 +1833,7 @@ Double-tap either temple to clear the display.</textarea>
                     <span id="live-hud-page">PAGE 1/1</span>
                   </div>
                   <pre class="hud-lines" id="live-hud-display" aria-live="polite"></pre>
+                  <canvas class="hud-canvas" id="live-hud-canvas" width="576" height="136" aria-label="1-bit monochrome Even G1 display preview" hidden></canvas>
                 </div>
 
                 <fieldset class="control-group" style="margin-block-start: 1rem;">
@@ -1311,11 +1851,10 @@ Double-tap either temple to clear the display.</textarea>
                     <label for="g1-brightness-auto">Auto-brightness</label>
                   </div>
                   <div class="hw-row">
-                    <div class="choice-row">
-                      <input type="checkbox" id="g1-silent" name="silentMode">
-                      <label for="g1-silent">Silent mode (0x03)</label>
-                    </div>
-                    <button type="button" class="btn btn-sm" id="g1-apply-silent">Apply Silent Mode</button>
+                    <span class="battery-readout" id="g1-silent-status" aria-live="polite">Silent Mode: Unknown</span>
+                    <button type="button" class="btn btn-primary btn-sm" id="g1-silent-off">Disable Silent Mode (Wake)</button>
+                    <button type="button" class="btn btn-sm" id="g1-silent-on">Enable Silent Mode</button>
+                    <button type="button" class="btn btn-sm" id="g1-silent-query">Check Status (0x2B)</button>
                   </div>
                   <div class="hw-row">
                     <button type="button" class="btn btn-sm" id="g1-batt-left-btn">Battery (Left)</button>
@@ -1329,7 +1868,13 @@ Double-tap either temple to clear the display.</textarea>
               <div class="panel">
                 <div class="log-header">
                   <h4>Live Event Log</h4>
-                  <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                  <div class="preset-row">
+                    <div class="choice-row">
+                      <input type="checkbox" id="g1-log-raw" name="logRaw">
+                      <label for="g1-log-raw">Raw RX</label>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="g1-clear-log">Clear Log</button>
+                  </div>
                 </div>
                 <ol id="g1-event-log" class="event-log" role="log" aria-live="polite">
                   <li>Ready. Pair your Left and Right G1 arms or test text wrapping in Preview mode.</li>
@@ -1350,7 +1895,7 @@ Double-tap either temple to clear the display.</textarea>
         <div class="card-grid">
           <article class="card">
             <h3>Dual-Arm Sequencing</h3>
-            <p>Pairs left and right temples, detects arm side from advertisement names, writes left-first with opcode-verified ACK waiting, and runs a 25s keepalive heartbeat.</p>
+            <p>Pairs left and right temples, detects arm side from advertisement names, writes left-first with opcode-verified ACK waiting, and runs an 8s keepalive heartbeat.</p>
           </article>
           <article class="card">
             <h3>Three Display Strategies</h3>
@@ -1477,6 +2022,60 @@ Double-tap either temple to clear the display.</textarea>
 <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">requestBattery</span><span class="tok-pun">(</span><span class="tok-str">'right'</span><span class="tok-pun">);</span></code></pre>
             </div>
           </div>
+
+          <div class="example-block">
+            <h3>4. Render 576&times;136 BMP Diagrams, Notifications, Navigation &amp; Display Geometry</h3>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-rich" aria-label="Copy rich media and geometry code">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-rich"><span class="tok-cm">// Convert a canvas, image, or SVG to 1-bit 576x136 BMP and stream over BLE (0x15 / 0x20 / 0x16)</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showBitmap</span><span class="tok-pun">(</span><span class="tok-var">canvasEl</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
+  <span class="tok-prop">dither</span><span class="tok-pun">:</span> <span class="tok-str">'floyd-steinberg'</span><span class="tok-pun">,</span>
+  <span class="tok-prop">onProgress</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">side</span><span class="tok-pun">,</span> <span class="tok-prop">percent</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`</span><span class="tok-pun">${</span><span class="tok-prop">side</span><span class="tok-pun">}</span><span class="tok-str">: </span><span class="tok-pun">${</span><span class="tok-prop">percent</span><span class="tok-pun">}</span><span class="tok-str">%`</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-cm">// Native notification (0x4B), Quick Note (0x1E), &amp; display height/depth (0x26 0x08)</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">sendNotification</span><span class="tok-pun">({</span> <span class="tok-prop">title</span><span class="tok-pun">:</span> <span class="tok-str">'Standup'</span><span class="tok-pun">,</span> <span class="tok-prop">message</span><span class="tok-pun">:</span> <span class="tok-str">'Starts in 5 minutes'</span> <span class="tok-pun">});</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">setQuickNote</span><span class="tok-pun">(</span><span class="tok-num">1</span><span class="tok-pun">,</span> <span class="tok-str">'Gate'</span><span class="tok-pun">,</span> <span class="tok-str">'Terminal 2 B14'</span><span class="tok-pun">);</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">setDisplayPosition</span><span class="tok-pun">(</span><span class="tok-num">5</span><span class="tok-pun">,</span> <span class="tok-num">3</span><span class="tok-pun">);</span> <span class="tok-cm">// Height 0..8, Depth 1..9</span>
+
+<span class="tok-cm">// Turn-by-turn navigation card (0x0A)</span>
+<span class="tok-kw">const</span> <span class="tok-var">nav</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">startNavigation</span><span class="tok-pun">({</span>
+  <span class="tok-prop">direction</span><span class="tok-pun">:</span> <span class="tok-str">'right'</span><span class="tok-pun">,</span>
+  <span class="tok-prop">turnDistance</span><span class="tok-pun">:</span> <span class="tok-str">'120m'</span><span class="tok-pun">,</span>
+  <span class="tok-prop">roadName</span><span class="tok-pun">:</span> <span class="tok-str">'Market St'</span><span class="tok-pun">,</span>
+<span class="tok-pun">});</span>
+<span class="tok-kw">await</span> <span class="tok-var">nav</span><span class="tok-pun">.</span><span class="tok-fn">arrive</span><span class="tok-pun">(</span><span class="tok-str">'Destination reached'</span><span class="tok-pun">);</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>5. Observe Live Microphone LC3 Audio Stream</h3>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-mic" aria-label="Copy microphone observer code">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-mic"><span class="tok-cm">// Open the glasses mic (0x0E 0x01) and subscribe an observer for inbound 0xF1 LC3 frames</span>
+<span class="tok-kw">const</span> <span class="tok-var">mic</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">startMicrophone</span><span class="tok-pun">({</span>
+  <span class="tok-fn">onData</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">seq</span><span class="tok-pun">,</span> <span class="tok-prop">data</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">audioDecoder</span><span class="tok-pun">.</span><span class="tok-fn">feed</span><span class="tok-pun">(</span><span class="tok-prop">data</span><span class="tok-pun">,</span> <span class="tok-prop">seq</span><span class="tok-pun">),</span>
+  <span class="tok-fn">onStateChange</span><span class="tok-pun">:</span> <span class="tok-pun">(</span><span class="tok-var">active</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">'Mic active:'</span><span class="tok-pun">,</span> <span class="tok-var">active</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-cm">// Additional observers can subscribe/unsubscribe dynamically</span>
+<span class="tok-kw">const</span> <span class="tok-var">unsubMeter</span> <span class="tok-pun">=</span> <span class="tok-var">mic</span><span class="tok-pun">.</span><span class="tok-fn">subscribe</span><span class="tok-pun">(({</span> <span class="tok-prop">data</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-fn">updateByteCounter</span><span class="tok-pun">(</span><span class="tok-prop">data</span><span class="tok-pun">.</span><span class="tok-prop">length</span><span class="tok-pun">));</span>
+<span class="tok-var">unsubMeter</span><span class="tok-pun">();</span>
+<span class="tok-kw">await</span> <span class="tok-var">mic</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span></code></pre>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1503,7 +2102,7 @@ Double-tap either temple to clear the display.</textarea>
                 <tr>
                   <th scope="row">new EvenG1Client</th>
                   <td><code>new EvenG1Client(options?: EvenG1ClientOptions)</code></td>
-                  <td>Creates a client; supports <code>writeMode: 'withoutResponse' | 'withResponse'</code>.</td>
+                  <td>Creates a client; supports <code>writeMode</code>, <code>connectTimeoutMs</code>, and <code>autoSyncTime</code> (default <code>true</code>).</td>
                 </tr>
                 <tr>
                   <th scope="row">connectionState</th>
@@ -1541,6 +2140,61 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Streams a sliding 5-line teleprompter window at <code>lineIntervalMs</code> (min 100ms).</td>
                 </tr>
                 <tr>
+                  <th scope="row">showBitmap</th>
+                  <td><code>showBitmap(source, options?): Promise&lt;void&gt;</code></td>
+                  <td>Converts a canvas, image, RGBA buffer, or raw BMP into 576&times;136 1-bit BMP and streams <code>0x15</code> / <code>0x20</code> / <code>0x16</code>.</td>
+                </tr>
+                <tr>
+                  <th scope="row">sendNotification</th>
+                  <td><code>sendNotification(notification): Promise&lt;void&gt;</code></td>
+                  <td>Sends an NCS-formatted notification card (<code>0x4B</code>) chunked at 176 UTF-8 bytes.</td>
+                </tr>
+                <tr>
+                  <th scope="row">setNotificationWhitelist</th>
+                  <td><code>setNotificationWhitelist(apps): Promise&lt;void&gt;</code></td>
+                  <td>Uploads allowed notification source metadata (<code>0x04</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">setQuickNote / deleteQuickNote</th>
+                  <td><code>setQuickNote(slot, title, text) / deleteQuickNote(slot)</code></td>
+                  <td>Creates, updates, or clears persistent Quick Note slots <code>1..4</code> (<code>0x1E</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">startNavigation</th>
+                  <td><code>startNavigation(info, options?): Promise&lt;NavigationController&gt;</code></td>
+                  <td>Starts turn-by-turn navigation (<code>0x0A</code>) with optional blank map bootstrap and SYNC keepalive.</td>
+                </tr>
+                <tr>
+                  <th scope="row">setDashboardVisible / syncDashboard / syncTime</th>
+                  <td><code>setDashboardVisible(visible, pos?) / syncDashboard(opts?) / syncTime(date?)</code></td>
+                  <td>Controls dashboard visibility/position (<code>0x26 0x07</code>) and syncs local clock/weather (<code>0x06</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">setDisplayPosition</th>
+                  <td><code>setDisplayPosition(height, depth, options?): Promise&lt;void&gt;</code></td>
+                  <td>Sets virtual height (<code>0..8</code>) and focal depth (<code>1..9</code>) via two-step <code>0x26 0x08</code> preview &amp; commit.</td>
+                </tr>
+                <tr>
+                  <th scope="row">setHeadUpAngle / setHeadUpMode</th>
+                  <td><code>setHeadUpAngle(deg) / setHeadUpMode(mode)</code></td>
+                  <td>Configures head-tilt wake angle (<code>0..60&deg;</code>, <code>0x0B</code>) and dashboard/none mode (<code>0x08</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">setDoubleTapAction / setWearDetection</th>
+                  <td><code>setDoubleTapAction(action) / setWearDetection(enabled)</code></td>
+                  <td>Configures persistent double-tap gesture (<code>0x26 0x06</code>) and wear sensor (<code>0x27</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">startMicrophone / stopMicrophone</th>
+                  <td><code>startMicrophone(observer?, options?): Promise&lt;MicStreamController&gt;</code></td>
+                  <td>Opens the microphone (<code>0x0E</code>), streams continuous LC3 audio chunks to observers, and stops cleanly.</td>
+                </tr>
+                <tr>
+                  <th scope="row">sendRawCommand</th>
+                  <td><code>sendRawCommand(packet, options?): Promise&lt;void&gt;</code></td>
+                  <td>Serialized escape hatch to write custom opcodes to <code>'left'</code>, <code>'right'</code>, or <code>'both'</code>.</td>
+                </tr>
+                <tr>
                   <th scope="row">clearScreen</th>
                   <td><code>clearScreen(): Promise&lt;void&gt;</code></td>
                   <td>Sends the <code>0x18</code> clear/exit command to both connected arms.</td>
@@ -1551,9 +2205,9 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Sets brightness (<code>0</code>–<code>42</code>) or enables auto-brightness on the right arm.</td>
                 </tr>
                 <tr>
-                  <th scope="row">setSilentMode</th>
-                  <td><code>setSilentMode(enabled: boolean): Promise&lt;void&gt;</code></td>
-                  <td>Toggles silent mode (<code>0x03</code>) on both connected arms.</td>
+                  <th scope="row">setSilentMode / requestSilentMode</th>
+                  <td><code>setSilentMode(enabled) / requestSilentMode(side?)</code></td>
+                  <td>Enables/disables Silent Mode (<code>0x03</code>) or queries status (<code>0x2B</code>) via <code>silentMode</code>.</td>
                 </tr>
                 <tr>
                   <th scope="row">requestBattery</th>
@@ -1641,6 +2295,16 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Validated battery percentage (<code>0</code>–<code>100</code>) after <code>requestBattery()</code>.</td>
                 </tr>
                 <tr>
+                  <th scope="row">silentMode</th>
+                  <td><code>{ side, enabled: boolean }</code></td>
+                  <td>Silent Mode status reported after <code>requestSilentMode()</code> (<code>0x2B</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">audioData</th>
+                  <td><code>{ side, seq, data, timestamp }</code></td>
+                  <td>Continuous inbound LC3 microphone frame (<code>0xF1</code>) while streaming; copied safely per packet.</td>
+                </tr>
+                <tr>
                   <th scope="row">raw</th>
                   <td><code>{ side, opcode, payload }</code></td>
                   <td>Defensive copy of every inbound NUS notification packet.</td>
@@ -1665,7 +2329,7 @@ Double-tap either temple to clear the display.</textarea>
             <ul>
               <li>Requires a Chromium-based browser with Web Bluetooth enabled over <code>https://</code> (or <code>http://localhost</code>).</li>
               <li><code>reconnect()</code> uses <code>navigator.bluetooth.getDevices()</code>, requiring an installed PWA or Chrome's persistent Web Bluetooth permissions backend flag.</li>
-              <li>Text packets are chunked at 180-byte UTF-8 boundaries (max 255 chunks/page) with a 25-second <code>0x25</code> keepalive heartbeat; protocol helpers are also exported via <code>even-g1-web/protocol</code>.</li>
+              <li>Text packets are chunked at 180-byte UTF-8 boundaries (max 255 chunks/page) with a <code>0x4D 0x01</code> post-notify init handshake and an 8-second <code>0x25</code> keepalive heartbeat; protocol helpers are also exported via <code>even-g1-web/protocol</code>.</li>
               <li>Switching display modes, clearing the screen, or calling <code>disconnect()</code> automatically cleans up any active pager tap binding or scrolling timer.</li>
             </ul>
           </div>
@@ -1792,7 +2456,7 @@ Double-tap either temple to clear the display.</textarea>
     const paginatedPages = [
       'Even G1 SDK — Page 1/3\nPair left and right arms via\nnavigator.bluetooth.requestDevice().\nUse interactive (0x51) mode to\nforward single temple taps.',
       'Even G1 SDK — Page 2/3\nPackets chunk cleanly at 180-byte\nUTF-8 boundaries. Left arm writes\nwait up to 150ms for matching ACK\nbefore updating the right arm.',
-      'Even G1 SDK — Page 3/3\nA 25s 0x25 heartbeat keeps both\nBLE links alive. Listen for tap,\nlongPressStart, headTilt, wearState,\nand battery events.',
+      'Even G1 SDK — Page 3/3\nAn 8s 0x25 heartbeat keeps both\nBLE links alive. Listen for tap,\nlongPressStart, headTilt, wearState,\nand battery events.',
     ];
 
     const scrollLines = [
@@ -1887,11 +2551,21 @@ Double-tap either temple to clear the display.</textarea>
 
   <script type="module">
     import { EvenG1Client } from './demo/sdk/index.js';
-    import { wrapLines, paginateLines } from './demo/sdk/protocol.js';
+    import { decodeG1BmpToRgba, imageToG1Bmp } from './demo/sdk/bmp.js';
+    import { isEvenG1DeviceName, paginateLines, wrapLines } from './demo/sdk/protocol.js';
 
     const client = new EvenG1Client();
 
+    const tabList = document.getElementById('playground-tablist');
+    const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'));
+    const tabPanels = tabs.map((tab) =>
+      document.querySelector(`[role="tabpanel"][aria-labelledby="${tab.id}"]`),
+    );
+
     const bannerEl = document.getElementById('bt-support-banner');
+    const silentBannerEl = document.getElementById('silent-mode-banner');
+    const wakeDisplayBtn = document.getElementById('btn-wake-display');
+    const pairingGuide = document.getElementById('pairing-guide');
     const badgeLeft = document.getElementById('badge-left');
     const badgeRight = document.getElementById('badge-right');
     const badgeStatus = document.getElementById('badge-status');
@@ -1929,23 +2603,110 @@ Double-tap either temple to clear the display.</textarea>
     const liveHudMode = document.getElementById('live-hud-mode');
     const liveHudPage = document.getElementById('live-hud-page');
     const liveHudDisplay = document.getElementById('live-hud-display');
+    const liveHudCanvas = document.getElementById('live-hud-canvas');
+    const liveHudCtx = liveHudCanvas.getContext('2d');
+
+    // Images & Diagrams controls
+    const bmpForm = document.getElementById('g1-bmp-form');
+    const drawCanvas = document.getElementById('g1-draw-canvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    const bmpFileInput = document.getElementById('g1-bmp-file');
+    const bmpThreshold = document.getElementById('g1-bmp-threshold');
+    const bmpThresholdVal = document.getElementById('g1-bmp-threshold-val');
+    const bmpPadding = document.getElementById('g1-bmp-padding');
+    const bmpPaddingVal = document.getElementById('g1-bmp-padding-val');
+    const bmpOffsetY = document.getElementById('g1-bmp-offset-y');
+    const bmpOffsetYVal = document.getElementById('g1-bmp-offset-y-val');
+    const bmpDither = document.getElementById('g1-bmp-dither');
+    const bmpInvert = document.getElementById('g1-bmp-invert');
+    const bmpClearScreenBtn = document.getElementById('g1-bmp-clear-btn');
+    const bmpProgress = document.getElementById('g1-bmp-progress');
+    const bmpStatus = document.getElementById('g1-bmp-status');
+    const bmpPresetFlowBtn = document.getElementById('bmp-preset-flow');
+    const bmpPresetChartBtn = document.getElementById('bmp-preset-chart');
+    const bmpPresetGridBtn = document.getElementById('bmp-preset-grid');
+    const bmpCanvasClearBtn = document.getElementById('bmp-canvas-clear');
+
+    // Notifications & Quick Notes controls
+    const notifyForm = document.getElementById('g1-notify-form');
+    const notifyAppInput = document.getElementById('g1-notify-app');
+    const notifyTitleInput = document.getElementById('g1-notify-title');
+    const notifySubtitleInput = document.getElementById('g1-notify-subtitle');
+    const notifyMessageInput = document.getElementById('g1-notify-message');
+    const noteForm = document.getElementById('g1-note-form');
+    const noteTitleInput = document.getElementById('g1-note-title');
+    const noteTextInput = document.getElementById('g1-note-text');
+    const noteDeleteBtn = document.getElementById('g1-note-delete-btn');
+
+    // Navigation & Dashboard controls
+    const navForm = document.getElementById('g1-nav-form');
+    const navDirSelect = document.getElementById('g1-nav-dir');
+    const navTurnInput = document.getElementById('g1-nav-turn');
+    const navRoadInput = document.getElementById('g1-nav-road');
+    const navDistInput = document.getElementById('g1-nav-dist');
+    const navEtaInput = document.getElementById('g1-nav-eta');
+    const navSpeedInput = document.getElementById('g1-nav-speed');
+    const navBootstrapCheckbox = document.getElementById('g1-nav-bootstrap');
+    const navUpdateBtn = document.getElementById('g1-nav-update-btn');
+    const navArriveBtn = document.getElementById('g1-nav-arrive-btn');
+    const navStopBtn = document.getElementById('g1-nav-stop-btn');
+
+    const dashForm = document.getElementById('g1-dashboard-form');
+    const dashPosRange = document.getElementById('g1-dash-pos');
+    const dashPosVal = document.getElementById('g1-dash-pos-val');
+    const dashShowBtn = document.getElementById('g1-dash-show');
+    const dashHideBtn = document.getElementById('g1-dash-hide');
+    const dashTempInput = document.getElementById('g1-dash-temp');
+    const dashUnitSelect = document.getElementById('g1-dash-unit');
+    const dashTimeFmtSelect = document.getElementById('g1-dash-timefmt');
+
+    // Display Geometry, Settings & Mic controls
+    const geometryForm = document.getElementById('g1-geometry-form');
+    const heightRange = document.getElementById('g1-height');
+    const heightVal = document.getElementById('g1-height-val');
+    const depthRange = document.getElementById('g1-depth');
+    const depthVal = document.getElementById('g1-depth-val');
+    const headUpAngleRange = document.getElementById('g1-headup-angle');
+    const headUpAngleVal = document.getElementById('g1-headup-angle-val');
+    const applyHeadUpAngleBtn = document.getElementById('g1-apply-headup-angle');
+    const applyHeadUpModeBtn = document.getElementById('g1-apply-headup-mode');
+    const doubleTapSelect = document.getElementById('g1-double-tap');
+    const applyDoubleTapBtn = document.getElementById('g1-apply-double-tap');
+    const wearCheckbox = document.getElementById('g1-wear-detect');
+    const applyWearBtn = document.getElementById('g1-apply-wear');
+
+    const micToggleBtn = document.getElementById('g1-mic-toggle');
+    const micDownloadBtn = document.getElementById('g1-mic-download');
+    const micStateEl = document.getElementById('g1-mic-state');
+    const micPacketsEl = document.getElementById('g1-mic-packets');
+    const micBytesEl = document.getElementById('g1-mic-bytes');
+    const micSeqEl = document.getElementById('g1-mic-seq');
+    const micHexEl = document.getElementById('g1-mic-hex');
 
     const brightnessRange = document.getElementById('g1-brightness');
     const brightnessVal = document.getElementById('g1-brightness-val');
     const brightnessAuto = document.getElementById('g1-brightness-auto');
     const applyBrightnessBtn = document.getElementById('g1-apply-brightness');
-    const silentCheckbox = document.getElementById('g1-silent');
-    const applySilentBtn = document.getElementById('g1-apply-silent');
+    const silentStatusEl = document.getElementById('g1-silent-status');
+    const silentOffBtn = document.getElementById('g1-silent-off');
+    const silentOnBtn = document.getElementById('g1-silent-on');
+    const silentQueryBtn = document.getElementById('g1-silent-query');
     const battLeftBtn = document.getElementById('g1-batt-left-btn');
     const battRightBtn = document.getElementById('g1-batt-right-btn');
     const battLeftVal = document.getElementById('g1-batt-left-val');
     const battRightVal = document.getElementById('g1-batt-right-val');
 
     const eventLogEl = document.getElementById('g1-event-log');
+    const logRawCheckbox = document.getElementById('g1-log-raw');
     const clearLogBtn = document.getElementById('g1-clear-log');
 
     let activePager = null;
     let activeScroller = null;
+    let activeNav = null;
+    let activeMic = null;
+    let capturedMicFrames = [];
+    let currentTabId = 'tab-text';
+    let currentImageSource = drawCanvas;
     let previewPages = [''];
     let previewPageIdx = 0;
     let previewScrollLines = [];
@@ -1990,6 +2751,16 @@ Double-tap either temple to clear the display.</textarea>
 
       badgeStatus.dataset.connected = String(state.status !== 'disconnected');
       badgeStatus.textContent = `Status: ${state.status}`;
+
+      if (!btnPairLeft.disabled) {
+        btnPairLeft.textContent = state.left ? 'Re-pair Left Arm' : 'Pair Left Arm';
+      }
+      if (!btnPairRight.disabled) {
+        btnPairRight.textContent = state.right ? 'Re-pair Right Arm' : 'Pair Right Arm';
+      }
+      if (state.status === 'connected' && pairingGuide) {
+        pairingGuide.open = false;
+      }
     }
 
     function getSelectedMode() {
@@ -2029,14 +2800,89 @@ Double-tap either temple to clear the display.</textarea>
         await activeScroller.stop(false);
         activeScroller = null;
       }
+      if (activeNav) {
+        await activeNav.stop();
+        activeNav = null;
+      }
       sessionControls.hidden = true;
       pagerBar.hidden = true;
       scrollerBar.hidden = true;
       sessionStatus.textContent = '';
     }
 
+    function setHudMirrorMode(kind) {
+      const showCanvas = kind === 'bitmap';
+      liveHudDisplay.hidden = showCanvas;
+      liveHudCanvas.hidden = !showCanvas;
+    }
+
+    function getBmpOptions() {
+      const fitInput = bmpForm.querySelector('input[name="bmpFit"]:checked');
+      return {
+        threshold: Number(bmpThreshold.value),
+        dither: bmpDither.checked ? 'floyd-steinberg' : 'none',
+        invert: bmpInvert.checked,
+        fit: fitInput ? fitInput.value : 'contain',
+        padding: Number(bmpPadding.value),
+        offsetY: Number(bmpOffsetY.value),
+      };
+    }
+
+    async function renderBmpHudPreview() {
+      try {
+        const bmp = await imageToG1Bmp(currentImageSource, getBmpOptions());
+        const rgba = decodeG1BmpToRgba(bmp, [74, 222, 128], [7, 18, 13]);
+        liveHudCtx.putImageData(new ImageData(rgba, 576, 136), 0, 0);
+        const connected = client.connectionState.status !== 'disconnected';
+        liveHudMode.textContent = `${connected ? 'LIVE' : 'PREVIEW'}: 1-BIT BMP (0x15)`;
+        liveHudPage.textContent = `${bmp.length} B`;
+        setHudMirrorMode('bitmap');
+      } catch (err) {
+        logEvent('bmp preview error', err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    function selectTab(nextTab, moveFocus = false) {
+      currentTabId = nextTab.id;
+      tabs.forEach((tab, idx) => {
+        const selected = tab === nextTab;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        const panel = tabPanels[idx];
+        if (panel) {
+          panel.hidden = !selected;
+        }
+      });
+      if (moveFocus) nextTab.focus();
+      nextTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+      if (currentTabId === 'tab-images') {
+        void renderBmpHudPreview();
+      } else {
+        setHudMirrorMode('text');
+        renderHudMirrorFromInputs();
+      }
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => selectTab(tab, false));
+      tab.addEventListener('keydown', (event) => {
+        let nextIdx = -1;
+        if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        if (event.key === 'Home') nextIdx = 0;
+        if (event.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx >= 0) {
+          event.preventDefault();
+          selectTab(tabs[nextIdx], true);
+        }
+      });
+    });
+
     function renderHudMirrorFromInputs() {
+      if (currentTabId === 'tab-images') return;
       if (activePager || activeScroller || previewScrollTimer !== null) return;
+      setHudMirrorMode('text');
       const mode = getSelectedMode();
       const { charsPerLine, linesPerPage } = getLayoutNumbers();
       const wrapped = wrapLines(textArea.value, charsPerLine);
@@ -2102,16 +2948,36 @@ Double-tap either temple to clear the display.</textarea>
         : `Scrolling line ${previewScrollOffset + 1}/${maxOffset + 1}`;
     }
 
+    function updateSilentModeUI(enabled) {
+      if (enabled === null) {
+        silentStatusEl.textContent = 'Silent Mode: Unknown';
+        silentBannerEl.hidden = true;
+        return;
+      }
+      silentStatusEl.textContent = enabled ? 'Silent Mode: ON (Display Paused)' : 'Silent Mode: OFF (Display Awake)';
+      silentBannerEl.hidden = !enabled;
+    }
+
     // --- SDK Event Subscriptions ---
     client.on('connectionChange', (state) => {
       updateConnectionUI(state);
+      renderHudMirrorFromInputs();
       logEvent('connectionChange', `${state.status} (L:${state.left}, R:${state.right})`);
+      if (state.status === 'disconnected') {
+        updateSilentModeUI(null);
+      } else {
+        logEvent('autoSyncTime', `Synced local clock (${new Date().toLocaleTimeString()}) via 0x06`);
+        void client.requestSilentMode().catch(() => {});
+      }
     });
 
     client.on('tap', ({ side, count }) => {
       logEvent('tap', `${side} temple ${count}x`);
       if (activePager && count === 1) {
         syncPagerDisplay();
+      }
+      if (count === 3) {
+        void client.requestSilentMode(side).catch(() => {});
       }
     });
 
@@ -2124,38 +2990,97 @@ Double-tap either temple to clear the display.</textarea>
       if (side === 'right') battRightVal.textContent = `R: ${percent}%`;
       logEvent('battery', `${side} ${percent}%`);
     });
+    client.on('silentMode', ({ side, enabled }) => {
+      updateSilentModeUI(enabled);
+      logEvent('silentMode', `${side}: ${enabled ? 'ON (display paused)' : 'OFF (display awake)'}`);
+    });
+    client.on('raw', ({ side, opcode, payload }) => {
+      if (!logRawCheckbox.checked) return;
+      logEvent(`rx(${side})`, `0x${opcode.toString(16).padStart(2, '0')} [${toHexPreview(payload, 16)}]`);
+    });
 
     // --- Pairing & Connection Buttons ---
-    btnPairLeft.addEventListener('click', async () => {
+    async function handlePair(side, button) {
+      button.disabled = true;
+      button.textContent = 'Pairing...';
+      logEvent(`pairArm(${side})`, 'Opening Web Bluetooth picker & connecting GATT...');
       try {
-        const side = await client.pairArm('left');
-        logEvent('paired', `${side} arm connected`);
+        const connectedSide = await client.pairArm(side);
+        updateConnectionUI(client.connectionState);
+        renderHudMirrorFromInputs();
+        logEvent('paired', `${connectedSide} arm connected`);
       } catch (err) {
-        logEvent('pairArm(left) error', err instanceof Error ? err.message : String(err));
+        if (pairingGuide) pairingGuide.open = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        logEvent(`pairArm(${side}) error`, msg);
+        if (/Connection attempt failed/i.test(msg)) {
+          logEvent(
+            `pairArm(${side}) hint`,
+            `Browser/macOS failed to open GATT for ${side}. Ensure phone Bluetooth/Even app isn't holding the ${side} arm, remove any stale G1 Bluetooth bond in macOS Settings if needed, dock glasses in the plugged-in case for 5s, open the lid, and retry.`,
+          );
+        }
+      } finally {
+        button.disabled = false;
+        updateConnectionUI(client.connectionState);
       }
-    });
+    }
 
-    btnPairRight.addEventListener('click', async () => {
-      try {
-        const side = await client.pairArm('right');
-        logEvent('paired', `${side} arm connected`);
-      } catch (err) {
-        logEvent('pairArm(right) error', err instanceof Error ? err.message : String(err));
-      }
-    });
+    btnPairLeft.addEventListener('click', () => void handlePair('left', btnPairLeft));
+    btnPairRight.addEventListener('click', () => void handlePair('right', btnPairRight));
 
     btnReconnect.addEventListener('click', async () => {
+      btnReconnect.disabled = true;
+      btnReconnect.textContent = 'Reconnecting...';
       try {
+        if (!navigator.bluetooth?.getDevices) {
+          logEvent(
+            'reconnect',
+            'navigator.bluetooth.getDevices() unavailable; enable chrome://flags/#enable-experimental-web-platform-features (or use Pair Left/Right Arm).',
+          );
+          return;
+        }
+        const permitted = await navigator.bluetooth.getDevices();
+        const g1Devices = permitted.filter((d) => isEvenG1DeviceName(d.name));
+        if (g1Devices.length === 0) {
+          logEvent(
+            'reconnect',
+            'No permitted Even G1 devices persisted across page reload. Desktop Chrome requires chrome://flags/#enable-web-bluetooth-new-permissions-backend (or an installed PWA) to retain permissions after refresh.',
+          );
+          updateConnectionUI(client.connectionState);
+          renderHudMirrorFromInputs();
+          return;
+        }
+        const summary = g1Devices
+          .map(
+            (d) =>
+              `${d.name || 'Even G1'} (connected=${Boolean(d.gatt?.connected)}, watchAdv=${typeof d.watchAdvertisements === 'function'})`,
+          )
+          .join('; ');
+        logEvent('reconnect', `Found ${g1Devices.length} permitted G1 device(s): ${summary}`);
         const state = await client.reconnect();
         updateConnectionUI(state);
+        renderHudMirrorFromInputs();
         logEvent('reconnect', `${state.status} (L:${state.left}, R:${state.right})`);
+        if (state.status === 'disconnected') {
+          logEvent(
+            'hint',
+            'Cached G1 device(s) did not respond. Put the glasses on or open the case so they advertise, or re-pair.',
+          );
+        }
       } catch (err) {
         logEvent('reconnect error', err instanceof Error ? err.message : String(err));
+      } finally {
+        btnReconnect.disabled = false;
+        btnReconnect.textContent = 'Silent Reconnect';
       }
     });
 
     btnDisconnect.addEventListener('click', async () => {
       await cleanupActiveSessions();
+      if (activeMic) {
+        await activeMic.stop();
+        activeMic = null;
+      }
       client.disconnect();
       renderHudMirrorFromInputs();
       logEvent('disconnected', 'Closed BLE connections');
@@ -2190,7 +3115,7 @@ Double-tap either temple to clear the display.</textarea>
       textArea.value =
         'Even G1 SDK — Page 1: Pair left and right arms via navigator.bluetooth.requestDevice(). Use interactive (0x51) mode to forward single temple taps.\n\n' +
         'Page 2: Packets chunk cleanly at 180-byte UTF-8 boundaries. Left arm writes wait up to 150ms for matching ACK before updating the right arm.\n\n' +
-        'Page 3: A 25s heartbeat keeps both BLE links alive while tap, headTilt, wearState, and battery events stream back.';
+        'Page 3: An 8s heartbeat keeps both BLE links alive while tap, headTilt, wearState, and battery events stream back.';
       updateModeFieldsets();
       previewPageIdx = 0;
       renderHudMirrorFromInputs();
@@ -2221,6 +3146,7 @@ Double-tap either temple to clear the display.</textarea>
       try {
         if (mode === 'static' || mode === 'interactive') {
           if (connected) {
+            logEvent(`showStaticText(${mode})`, 'Sending over BLE...');
             await client.showStaticText(text, { mode, charsPerLine, linesPerPage });
             logEvent(`showStaticText(${mode})`, 'Sent page 1 to glasses');
           } else {
@@ -2306,8 +3232,11 @@ Double-tap either temple to clear the display.</textarea>
         logEvent('Preview', 'Cleared HUD preview');
       }
       liveHudDisplay.textContent = '';
+      setHudMirrorMode('text');
       liveHudPage.textContent = 'CLEARED';
     });
+
+    bmpClearScreenBtn.addEventListener('click', () => clearScreenBtn.click());
 
     prevPageBtn.addEventListener('click', async () => {
       try {
@@ -2383,24 +3312,36 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
-    async function applySilentState() {
-      const enabled = silentCheckbox.checked;
+    async function applySilentState(enabled) {
       if (client.connectionState.status === 'disconnected') {
-        logEvent('silentMode', `Connect an arm first (selected enabled=${enabled})`);
+        logEvent('silentMode', `Connect an arm first (requested enabled=${enabled})`);
         return;
       }
       try {
         await client.setSilentMode(enabled);
+        updateSilentModeUI(enabled);
         logEvent('setSilentMode', `enabled=${enabled}`);
+        setTimeout(() => {
+          void client.requestSilentMode().catch(() => {});
+        }, 150);
       } catch (err) {
         logEvent('setSilentMode error', err instanceof Error ? err.message : String(err));
       }
     }
 
-    applySilentBtn.addEventListener('click', () => void applySilentState());
-    silentCheckbox.addEventListener('change', () => {
-      if (client.connectionState.status !== 'disconnected') {
-        void applySilentState();
+    wakeDisplayBtn.addEventListener('click', () => void applySilentState(false));
+    silentOffBtn.addEventListener('click', () => void applySilentState(false));
+    silentOnBtn.addEventListener('click', () => void applySilentState(true));
+    silentQueryBtn.addEventListener('click', async () => {
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('requestSilentMode', 'Connect an arm first');
+        return;
+      }
+      try {
+        await client.requestSilentMode();
+        logEvent('requestSilentMode', 'Queried Silent Mode status (0x2B)');
+      } catch (err) {
+        logEvent('requestSilentMode error', err instanceof Error ? err.message : String(err));
       }
     });
 
@@ -2434,6 +3375,578 @@ Double-tap either temple to clear the display.</textarea>
       eventLogEl.textContent = '';
     });
 
+    window.addEventListener('pagehide', () => {
+      client.disconnect();
+    });
+
+    // --- Images & Diagrams (576x136 Canvas, Presets & File Upload) ---
+    function resetDrawCanvas() {
+      drawCtx.fillStyle = '#000000';
+      drawCtx.fillRect(0, 0, 576, 136);
+      drawCtx.strokeStyle = '#ffffff';
+      drawCtx.fillStyle = '#ffffff';
+    }
+
+    function drawFlowchartPreset() {
+      resetDrawCanvas();
+      currentImageSource = drawCanvas;
+      drawCtx.lineWidth = 2;
+      drawCtx.font = 'bold 14px monospace';
+      drawCtx.textBaseline = 'middle';
+
+      const boxes = [
+        { x: 18, y: 40, w: 120, h: 56, label: 'Browser UI' },
+        { x: 208, y: 40, w: 150, h: 56, label: 'EvenG1Client' },
+        { x: 428, y: 40, w: 130, h: 56, label: 'G1 Lenses' },
+      ];
+      for (const box of boxes) {
+        drawCtx.strokeRect(box.x, box.y, box.w, box.h);
+        const tw = drawCtx.measureText(box.label).width;
+        drawCtx.fillText(box.label, box.x + (box.w - tw) / 2, box.y + box.h / 2);
+      }
+
+      // Connecting arrows
+      drawCtx.beginPath();
+      drawCtx.moveTo(138, 68);
+      drawCtx.lineTo(206, 68);
+      drawCtx.lineTo(196, 61);
+      drawCtx.moveTo(206, 68);
+      drawCtx.lineTo(196, 75);
+
+      drawCtx.moveTo(358, 68);
+      drawCtx.lineTo(426, 68);
+      drawCtx.lineTo(416, 61);
+      drawCtx.moveTo(426, 68);
+      drawCtx.lineTo(416, 75);
+      drawCtx.stroke();
+
+      drawCtx.font = '12px monospace';
+      drawCtx.fillText('even-g1-web  576x136  1-bit BMP Architecture', 110, 18);
+      drawCtx.fillText('NUS 0x15 + 0x20 + 0x16 CRC32-XZ', 165, 118);
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    }
+
+    function drawBarChartPreset() {
+      resetDrawCanvas();
+      currentImageSource = drawCanvas;
+      drawCtx.lineWidth = 2;
+      drawCtx.font = '12px monospace';
+      drawCtx.fillText('WEEKLY FOCUS SCORE (%)', 16, 18);
+      drawCtx.strokeRect(16, 28, 544, 92);
+
+      const vals = [42, 68, 85, 61, 94, 78, 88];
+      const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      vals.forEach((val, idx) => {
+        const bx = 42 + idx * 74;
+        const bh = Math.round((val / 100) * 62);
+        const by = 104 - bh;
+        drawCtx.fillRect(bx, by, 40, bh);
+        drawCtx.fillText(days[idx], bx + 16, 114);
+        drawCtx.fillText(String(val), bx + 11, by - 6);
+      });
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    }
+
+    function drawTestGridPreset() {
+      resetDrawCanvas();
+      currentImageSource = drawCanvas;
+      drawCtx.lineWidth = 1;
+      drawCtx.strokeRect(0.5, 0.5, 575, 135);
+      for (let x = 0; x < 576; x += 32) {
+        drawCtx.beginPath();
+        drawCtx.moveTo(x + 0.5, 0);
+        drawCtx.lineTo(x + 0.5, 136);
+        drawCtx.stroke();
+      }
+      for (let y = 0; y < 136; y += 34) {
+        drawCtx.beginPath();
+        drawCtx.moveTo(0, y + 0.5);
+        drawCtx.lineTo(576, y + 0.5);
+        drawCtx.stroke();
+      }
+      drawCtx.lineWidth = 2;
+      drawCtx.beginPath();
+      drawCtx.arc(288, 68, 48, 0, Math.PI * 2);
+      drawCtx.stroke();
+      drawCtx.fillStyle = '#000000';
+      drawCtx.fillRect(190, 52, 196, 32);
+      drawCtx.fillStyle = '#ffffff';
+      drawCtx.strokeRect(190, 52, 196, 32);
+      drawCtx.font = 'bold 16px monospace';
+      drawCtx.fillText('G1 576x136 OK', 222, 73);
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    }
+
+    let drawing = false;
+    let lastDrawPt = null;
+    function canvasPoint(event) {
+      const rect = drawCanvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * 576,
+        y: ((event.clientY - rect.top) / rect.height) * 136,
+      };
+    }
+
+    drawCanvas.addEventListener('pointerdown', (event) => {
+      drawing = true;
+      currentImageSource = drawCanvas;
+      drawCanvas.setPointerCapture(event.pointerId);
+      lastDrawPt = canvasPoint(event);
+      drawCtx.fillStyle = '#ffffff';
+      drawCtx.beginPath();
+      drawCtx.arc(lastDrawPt.x, lastDrawPt.y, 2, 0, Math.PI * 2);
+      drawCtx.fill();
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    drawCanvas.addEventListener('pointermove', (event) => {
+      if (!drawing || !lastDrawPt) return;
+      const pt = canvasPoint(event);
+      drawCtx.strokeStyle = '#ffffff';
+      drawCtx.lineWidth = 4;
+      drawCtx.lineCap = 'round';
+      drawCtx.beginPath();
+      drawCtx.moveTo(lastDrawPt.x, lastDrawPt.y);
+      drawCtx.lineTo(pt.x, pt.y);
+      drawCtx.stroke();
+      lastDrawPt = pt;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    const stopDrawing = () => {
+      drawing = false;
+      lastDrawPt = null;
+    };
+    drawCanvas.addEventListener('pointerup', stopDrawing);
+    drawCanvas.addEventListener('pointercancel', stopDrawing);
+
+    bmpPresetFlowBtn.addEventListener('click', drawFlowchartPreset);
+    bmpPresetChartBtn.addEventListener('click', drawBarChartPreset);
+    bmpPresetGridBtn.addEventListener('click', drawTestGridPreset);
+    bmpCanvasClearBtn.addEventListener('click', () => {
+      resetDrawCanvas();
+      currentImageSource = drawCanvas;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    bmpFileInput.addEventListener('change', async () => {
+      const file = bmpFileInput.files?.[0];
+      if (!file) return;
+      try {
+        const bitmap = await createImageBitmap(file);
+        currentImageSource = bitmap;
+        await renderBmpHudPreview();
+        logEvent('bmp source', `Loaded ${file.name} (${bitmap.width}x${bitmap.height})`);
+      } catch (err) {
+        logEvent('image load error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    bmpThreshold.addEventListener('input', () => {
+      bmpThresholdVal.textContent = bmpThreshold.value;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    bmpPadding.addEventListener('input', () => {
+      bmpPaddingVal.textContent = bmpPadding.value;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    bmpOffsetY.addEventListener('input', () => {
+      bmpOffsetYVal.textContent = bmpOffsetY.value;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    bmpForm.addEventListener('change', (event) => {
+      if (event.target === bmpFileInput) return;
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+    });
+
+    bmpForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await cleanupActiveSessions();
+      await renderBmpHudPreview();
+
+      if (client.connectionState.status === 'disconnected') {
+        bmpProgress.value = 100;
+        bmpStatus.textContent = 'Preview encoded (connect an arm to transmit over BLE)';
+        logEvent('Preview (showBitmap)', 'Encoded 9,854-byte 576x136 1-bit BMP');
+        return;
+      }
+
+      bmpProgress.value = 0;
+      bmpStatus.textContent = 'Streaming 0x15 packets...';
+      logEvent('showBitmap', 'Encoding & streaming 576x136 BMP over BLE...');
+      try {
+        await client.showBitmap(currentImageSource, {
+          ...getBmpOptions(),
+          onProgress: ({ side, sentPackets, totalPackets, percent }) => {
+            bmpProgress.value = percent;
+            bmpStatus.textContent = `${side}: ${sentPackets}/${totalPackets} packets (${percent}%)`;
+          },
+        });
+        bmpProgress.value = 100;
+        bmpStatus.textContent = 'Transfer verified with 0x16 CRC32-XZ!';
+        logEvent('showBitmap', 'Displayed 576x136 BMP on glasses');
+      } catch (err) {
+        bmpStatus.textContent = 'Transfer failed';
+        logEvent('showBitmap error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    // --- Notifications & Quick Notes ---
+    notifyForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = {
+        displayName: notifyAppInput.value.trim() || 'Web',
+        title: notifyTitleInput.value,
+        subtitle: notifySubtitleInput.value,
+        message: notifyMessageInput.value,
+      };
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (sendNotification)', `${payload.displayName}: ${payload.title}`);
+        return;
+      }
+      logEvent('sendNotification', `Sending "${payload.title}" (0x4B)...`);
+      try {
+        await client.sendNotification(payload);
+        logEvent('sendNotification', `Sent "${payload.title}" (0x4B)`);
+      } catch (err) {
+        logEvent('sendNotification error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    function getSelectedNoteSlot() {
+      const checked = noteForm.querySelector('input[name="noteSlot"]:checked');
+      return checked ? Number(checked.value) : 1;
+    }
+
+    noteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const slot = getSelectedNoteSlot();
+      const title = noteTitleInput.value;
+      const text = noteTextInput.value;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setQuickNote)', `Slot ${slot}: "${title}"`);
+        return;
+      }
+      logEvent('setQuickNote', `Saving slot ${slot} (0x1E)...`);
+      try {
+        await client.setQuickNote(slot, title, text);
+        logEvent('setQuickNote', `Saved slot ${slot} (0x1E)`);
+      } catch (err) {
+        logEvent('setQuickNote error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    noteDeleteBtn.addEventListener('click', async () => {
+      const slot = getSelectedNoteSlot();
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (deleteQuickNote)', `Slot ${slot}`);
+        return;
+      }
+      try {
+        await client.deleteQuickNote(slot);
+        logEvent('deleteQuickNote', `Cleared slot ${slot} (0x1E)`);
+      } catch (err) {
+        logEvent('deleteQuickNote error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    // --- Navigation & Dashboard ---
+    function readNavInfo() {
+      return {
+        direction: navDirSelect.value,
+        turnDistance: navTurnInput.value,
+        roadName: navRoadInput.value,
+        distanceRemaining: navDistInput.value,
+        timeRemaining: navEtaInput.value,
+        speed: navSpeedInput.value,
+      };
+    }
+
+    navForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await cleanupActiveSessions();
+      const info = readNavInfo();
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (startNavigation)', `${info.direction} ${info.turnDistance} -> ${info.roadName}`);
+        return;
+      }
+      logEvent('startNavigation', `Starting (${info.direction}, ${info.roadName})...`);
+      try {
+        activeNav = await client.startNavigation(info, {
+          bootstrapMaps: navBootstrapCheckbox.checked,
+        });
+        logEvent('startNavigation', `Active (${info.direction}, ${info.roadName})`);
+      } catch (err) {
+        logEvent('startNavigation error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    navUpdateBtn.addEventListener('click', async () => {
+      if (!activeNav) {
+        logEvent('nav.update', 'Start navigation first (or connect glasses)');
+        return;
+      }
+      try {
+        const info = readNavInfo();
+        await activeNav.update(info);
+        logEvent('nav.update', `${info.direction} ${info.turnDistance} -> ${info.roadName}`);
+      } catch (err) {
+        logEvent('nav.update error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    navArriveBtn.addEventListener('click', async () => {
+      if (!activeNav) {
+        logEvent('nav.arrive', 'No active navigation session');
+        return;
+      }
+      try {
+        await activeNav.arrive('Arrived at destination');
+        activeNav = null;
+        logEvent('nav.arrive', 'Sent arrival banner');
+      } catch (err) {
+        logEvent('nav.arrive error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    navStopBtn.addEventListener('click', async () => {
+      if (!activeNav) {
+        logEvent('nav.stop', 'No active navigation session');
+        return;
+      }
+      try {
+        await activeNav.stop();
+        activeNav = null;
+        logEvent('nav.stop', 'Exited navigation mode');
+      } catch (err) {
+        logEvent('nav.stop error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    dashPosRange.addEventListener('input', () => {
+      dashPosVal.textContent = dashPosRange.value;
+    });
+
+    dashShowBtn.addEventListener('click', async () => {
+      const pos = Number(dashPosRange.value);
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDashboardVisible)', `visible=true, pos=${pos}`);
+        return;
+      }
+      try {
+        await client.setDashboardVisible(true, pos);
+        logEvent('setDashboardVisible', `shown at pos=${pos}`);
+      } catch (err) {
+        logEvent('setDashboardVisible error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    dashHideBtn.addEventListener('click', async () => {
+      const pos = Number(dashPosRange.value);
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDashboardVisible)', `visible=false, pos=${pos}`);
+        return;
+      }
+      try {
+        await client.setDashboardVisible(false, pos);
+        logEvent('setDashboardVisible', `hidden (pos=${pos})`);
+      } catch (err) {
+        logEvent('setDashboardVisible error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    dashForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const opts = {
+        temperature: Number(dashTempInput.value),
+        temperatureUnit: dashUnitSelect.value,
+        timeFormat: dashTimeFmtSelect.value,
+      };
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (syncDashboard)', `${opts.temperature}° ${opts.temperatureUnit}, ${opts.timeFormat}`);
+        return;
+      }
+      logEvent('syncDashboard', 'Syncing clock & weather (0x06)...');
+      try {
+        await client.syncDashboard(opts);
+        logEvent('syncDashboard', `Synced clock & weather (${opts.temperature}° ${opts.temperatureUnit})`);
+      } catch (err) {
+        logEvent('syncDashboard error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    // --- Display Geometry, Settings & Microphone Observer ---
+    heightRange.addEventListener('input', () => {
+      heightVal.textContent = heightRange.value;
+    });
+    depthRange.addEventListener('input', () => {
+      depthVal.textContent = depthRange.value;
+    });
+    headUpAngleRange.addEventListener('input', () => {
+      headUpAngleVal.textContent = headUpAngleRange.value;
+    });
+
+    geometryForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const h = Number(heightRange.value);
+      const d = Number(depthRange.value);
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDisplayPosition)', `height=${h}, depth=${d}`);
+        return;
+      }
+      logEvent('setDisplayPosition', `Applying height=${h}, depth=${d} (0x26 0x08)...`);
+      try {
+        await client.setDisplayPosition(h, d);
+        logEvent('setDisplayPosition', `height=${h}, depth=${d} (preview -> commit)`);
+      } catch (err) {
+        logEvent('setDisplayPosition error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyHeadUpAngleBtn.addEventListener('click', async () => {
+      const deg = Number(headUpAngleRange.value);
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setHeadUpAngle)', `${deg}°`);
+        return;
+      }
+      try {
+        await client.setHeadUpAngle(deg);
+        logEvent('setHeadUpAngle', `${deg}° (0x0B)`);
+      } catch (err) {
+        logEvent('setHeadUpAngle error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyHeadUpModeBtn.addEventListener('click', async () => {
+      const checked = geometryForm.querySelector('input[name="headUpMode"]:checked');
+      const mode = checked ? checked.value : 'dashboard';
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setHeadUpMode)', mode);
+        return;
+      }
+      try {
+        await client.setHeadUpMode(mode);
+        logEvent('setHeadUpMode', `${mode} (0x08)`);
+      } catch (err) {
+        logEvent('setHeadUpMode error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyDoubleTapBtn.addEventListener('click', async () => {
+      const action = doubleTapSelect.value;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDoubleTapAction)', action);
+        return;
+      }
+      try {
+        await client.setDoubleTapAction(action);
+        logEvent('setDoubleTapAction', `${action} (0x26 0x06)`);
+      } catch (err) {
+        logEvent('setDoubleTapAction error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyWearBtn.addEventListener('click', async () => {
+      const enabled = wearCheckbox.checked;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setWearDetection)', `enabled=${enabled}`);
+        return;
+      }
+      try {
+        await client.setWearDetection(enabled);
+        logEvent('setWearDetection', `enabled=${enabled} (0x27)`);
+      } catch (err) {
+        logEvent('setWearDetection error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    function toHexPreview(bytes, limit = 32) {
+      const slice = bytes.subarray(0, limit);
+      const hex = Array.from(slice, (b) => b.toString(16).padStart(2, '0')).join(' ');
+      return bytes.length > limit ? `${hex} ... (${bytes.length} B)` : hex;
+    }
+
+    function updateMicUI(active) {
+      micToggleBtn.textContent = active ? 'Stop Mic Stream (0x0E)' : 'Start Mic Stream (0x0E)';
+      micStateEl.textContent = active ? `streaming (${activeMic?.side ?? 'right'})` : 'idle';
+      micDownloadBtn.disabled = capturedMicFrames.length === 0;
+    }
+
+    micToggleBtn.addEventListener('click', async () => {
+      if (activeMic?.isActive) {
+        try {
+          await activeMic.stop();
+        } catch (err) {
+          logEvent('stopMicrophone error', err instanceof Error ? err.message : String(err));
+        }
+        activeMic = null;
+        updateMicUI(false);
+        logEvent('stopMicrophone', 'Closed microphone stream');
+        return;
+      }
+
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('startMicrophone', 'Connect at least one G1 arm first to capture LC3 frames.');
+        return;
+      }
+
+      capturedMicFrames = [];
+      micPacketsEl.textContent = '0';
+      micBytesEl.textContent = '0';
+      micSeqEl.textContent = '--';
+      micHexEl.textContent = 'Waiting for inbound 0xF1 LC3 frames...';
+
+      try {
+        activeMic = await client.startMicrophone({
+          onData: (chunk) => {
+            capturedMicFrames.push(chunk.data);
+            micPacketsEl.textContent = String(activeMic?.packetCount ?? capturedMicFrames.length);
+            micBytesEl.textContent = String(activeMic?.bytesReceived ?? 0);
+            micSeqEl.textContent = `0x${chunk.seq.toString(16).padStart(2, '0')}`;
+            micHexEl.textContent = toHexPreview(chunk.data, 40);
+            micDownloadBtn.disabled = false;
+          },
+          onStateChange: (isStreaming) => {
+            if (!isStreaming) {
+              activeMic = null;
+              updateMicUI(false);
+            }
+          },
+          onError: (err) => {
+            logEvent('mic observer error', err.message);
+          },
+        });
+        updateMicUI(true);
+        logEvent('startMicrophone', `Streaming LC3 audio from ${activeMic.side} arm`);
+      } catch (err) {
+        updateMicUI(false);
+        logEvent('startMicrophone error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    micDownloadBtn.addEventListener('click', () => {
+      if (!capturedMicFrames.length) return;
+      const total = capturedMicFrames.reduce((sum, frame) => sum + frame.length, 0);
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const frame of capturedMicFrames) {
+        merged.set(frame, offset);
+        offset += frame.length;
+      }
+      const blob = new Blob([merged], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `even-g1-mic-${Date.now()}.lc3`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      logEvent('mic export', `Downloaded ${total} bytes of raw LC3 frames`);
+    });
+
+    drawFlowchartPreset();
     updateBrowserSupportBanner();
     updateConnectionUI(client.connectionState);
     updateModeFieldsets();

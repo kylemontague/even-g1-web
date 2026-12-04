@@ -1,13 +1,30 @@
+import { crc32 } from './bmp.js';
 export const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 export const NUS_TX_CHAR_UUID = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // Write to glasses
 export const NUS_RX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // Notify from glasses
 export const OPCODE = {
     BRIGHTNESS: 0x01,
     SILENT_MODE: 0x03,
+    WHITELIST: 0x04,
+    DASHBOARD_SYNC: 0x06,
+    HEADUP_MODE: 0x08,
+    NAVIGATION: 0x0a,
+    HEADUP_ANGLE: 0x0b,
+    MIC_CONTROL: 0x0e,
+    BMP_DATA: 0x15,
+    BMP_CRC: 0x16,
     CLEAR_EXIT: 0x18,
+    QUICK_NOTE: 0x1e,
+    BMP_END: 0x20,
     HEARTBEAT: 0x25,
+    SETTINGS: 0x26,
+    WEAR_DETECTION: 0x27,
+    SILENT_MODE_QUERY: 0x2b,
     BATTERY: 0x2c,
+    NOTIFICATION: 0x4b,
+    INIT: 0x4d,
     SEND_TEXT: 0x4e,
+    MIC_AUDIO: 0xf1,
     TOUCH_EVENT: 0xf5,
     ACK_SUCCESS: 0xc9,
 };
@@ -16,15 +33,92 @@ export const SCREEN_MODE_BYTE = {
     interactive: 0x51,
     static: 0x71,
 };
+export const NAVIGATION_DIRECTION_BYTE = {
+    straightDot: 0x01,
+    straight: 0x02,
+    right: 0x03,
+    left: 0x04,
+    slightRight: 0x05,
+    slightLeft: 0x06,
+    sharpRight: 0x07,
+    sharpLeft: 0x08,
+    uTurnLeft: 0x09,
+    uTurnRight: 0x0a,
+    merge: 0x0b,
+};
+export const HEADUP_MODE_BYTE = {
+    dashboard: 0x00,
+    none: 0x02,
+};
+export const DOUBLE_TAP_ACTION_BYTE = {
+    none: 0x00,
+    translate: 0x02,
+    teleprompter: 0x03,
+    dashboard: 0x04,
+    transcribe: 0x05,
+};
 const MAX_TEXT_CHUNK_BYTES = 180;
+const MAX_NOTIFICATION_CHUNK_BYTES = 176;
+const MAX_WHITELIST_CHUNK_BYTES = 177;
+const BMP_PACKET_PAYLOAD_BYTES = 194;
+const BMP_STORAGE_ADDRESS = [0x00, 0x1c, 0x00, 0x00];
+const NAV_MAP_CHUNK_BYTES = 185;
 const encoder = new TextEncoder();
+/** Cuts UTF-8 string bytes to at most `maxBytes` without splitting a multi-byte codepoint. */
+export function truncateUtf8(text, maxBytes) {
+    const bytes = encoder.encode(text);
+    if (bytes.length <= maxBytes)
+        return bytes;
+    let end = Math.max(0, Math.floor(maxBytes));
+    while (end > 0 && (bytes[end] & 0xc0) === 0x80) {
+        end -= 1;
+    }
+    return bytes.slice(0, end);
+}
+/** Splits UTF-8 byte payloads into chunks on valid codepoint boundaries. */
+export function chunkUtf8Bytes(bytes, maxChunkBytes) {
+    if (bytes.length === 0)
+        return [new Uint8Array(0)];
+    const chunks = [];
+    let offset = 0;
+    while (offset < bytes.length) {
+        let end = Math.min(offset + maxChunkBytes, bytes.length);
+        if (end < bytes.length) {
+            // Back off from UTF-8 continuation bytes (10xxxxxx) so multi-byte characters stay intact.
+            while (end > offset && (bytes[end] & 0xc0) === 0x80) {
+                end -= 1;
+            }
+            if (end === offset) {
+                end = Math.min(offset + maxChunkBytes, bytes.length);
+            }
+        }
+        chunks.push(bytes.slice(offset, end));
+        offset = end;
+    }
+    return chunks;
+}
+/** Checks whether a BLE advertised name matches Even G1 formats (e.g. "Even G1_5_L_47AF55" or "G1_45_L_92333"). */
+export function isEvenG1DeviceName(name) {
+    if (!name)
+        return false;
+    return /^(?:Even\s+)?G\d+_/i.test(name) || /^Even G1\b/i.test(name);
+}
+/** Extracts the 2nd underscore-delimited channel segment from 4-part G1 names (e.g. "45" from "G1_45_L_92333"). */
+export function parseChannelFromName(name) {
+    if (!name || !isEvenG1DeviceName(name))
+        return null;
+    const parts = name.split('_');
+    if (parts.length !== 4 || !parts[1])
+        return null;
+    return parts[1];
+}
 /** Infer arm side from standard Even G1 advertisement names (e.g. "Even G1_42_L_1A2B"). */
 export function detectSideFromName(name) {
     if (!name)
         return null;
-    if (/_L_/i.test(name) || name.endsWith('_L'))
+    if (/[_ -]L(?:[_ -]|$)/i.test(name) || /\bleft\b/i.test(name))
         return 'left';
-    if (/_R_/i.test(name) || name.endsWith('_R'))
+    if (/[_ -]R(?:[_ -]|$)/i.test(name) || /\bright\b/i.test(name))
         return 'right';
     return null;
 }
@@ -78,27 +172,7 @@ function clampUint8Page(value) {
 /** Builds chunked 0x4E text packets for a single screen/page. */
 export function buildTextPackets(params) {
     const bytes = encoder.encode(params.text);
-    const chunks = [];
-    if (bytes.length === 0) {
-        chunks.push(new Uint8Array(0));
-    }
-    else {
-        let offset = 0;
-        while (offset < bytes.length) {
-            let end = Math.min(offset + MAX_TEXT_CHUNK_BYTES, bytes.length);
-            if (end < bytes.length) {
-                // Back off from UTF-8 continuation bytes (10xxxxxx) so multi-byte characters stay intact.
-                while (end > offset && (bytes[end] & 0xc0) === 0x80) {
-                    end -= 1;
-                }
-                if (end === offset) {
-                    end = Math.min(offset + MAX_TEXT_CHUNK_BYTES, bytes.length);
-                }
-            }
-            chunks.push(bytes.slice(offset, end));
-            offset = end;
-        }
-    }
+    const chunks = chunkUtf8Bytes(bytes, MAX_TEXT_CHUNK_BYTES);
     if (chunks.length > 255) {
         throw new RangeError('Text page exceeds maximum protocol payload size (255 BLE packets).');
     }
@@ -121,6 +195,9 @@ export function buildTextPackets(params) {
         return packet;
     });
 }
+export function buildInitPacket() {
+    return new Uint8Array([OPCODE.INIT, 0x01]);
+}
 export function buildHeartbeatPacket(seq) {
     const s = seq & 0xff;
     return new Uint8Array([OPCODE.HEARTBEAT, 0x06, 0x00, s, 0x04, s]);
@@ -138,14 +215,427 @@ export function buildBrightnessPacket(level, auto = false) {
 export function buildSilentModePacket(enabled) {
     return new Uint8Array([OPCODE.SILENT_MODE, enabled ? 0x0c : 0x0a]);
 }
+export function buildSilentModeQueryPacket() {
+    return new Uint8Array([OPCODE.SILENT_MODE_QUERY]);
+}
 export function buildBatteryQueryPacket() {
     return new Uint8Array([OPCODE.BATTERY, 0x01]);
+}
+function formatLocalTimestamp(date) {
+    const pad2 = (n) => String(n).padStart(2, '0');
+    return (`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ` +
+        `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`);
+}
+/**
+ * Builds `0x15` BMP data packets (194-byte chunks with storage address on index 0),
+ * `0x20` end marker, and `0x16` big-endian CRC32-XZ verification packet.
+ */
+export function buildBmpPackets(bmpData) {
+    if (bmpData.length === 0) {
+        throw new RangeError('BMP image payload must not be empty.');
+    }
+    const dataPackets = [];
+    for (let offset = 0, idx = 0; offset < bmpData.length; offset += BMP_PACKET_PAYLOAD_BYTES, idx += 1) {
+        const slice = bmpData.subarray(offset, Math.min(offset + BMP_PACKET_PAYLOAD_BYTES, bmpData.length));
+        if (idx === 0) {
+            const packet = new Uint8Array(2 + BMP_STORAGE_ADDRESS.length + slice.length);
+            packet[0] = OPCODE.BMP_DATA;
+            packet[1] = 0x00;
+            packet.set(BMP_STORAGE_ADDRESS, 2);
+            packet.set(slice, 2 + BMP_STORAGE_ADDRESS.length);
+            dataPackets.push(packet);
+        }
+        else {
+            const packet = new Uint8Array(2 + slice.length);
+            packet[0] = OPCODE.BMP_DATA;
+            packet[1] = idx & 0xff;
+            packet.set(slice, 2);
+            dataPackets.push(packet);
+        }
+    }
+    if (dataPackets.length > 255) {
+        throw new RangeError('BMP payload exceeds maximum 255-packet BLE sequence limit.');
+    }
+    const endPacket = new Uint8Array([OPCODE.BMP_END, 0x0d, 0x0e]);
+    // Firmware calculates CRC32-XZ over the 4-byte storage address followed by raw BMP bytes.
+    const crcInput = new Uint8Array(BMP_STORAGE_ADDRESS.length + bmpData.length);
+    crcInput.set(BMP_STORAGE_ADDRESS, 0);
+    crcInput.set(bmpData, BMP_STORAGE_ADDRESS.length);
+    const crc = crc32(crcInput);
+    const crcPacket = new Uint8Array([
+        OPCODE.BMP_CRC,
+        (crc >>> 24) & 0xff,
+        (crc >>> 16) & 0xff,
+        (crc >>> 8) & 0xff,
+        crc & 0xff,
+    ]);
+    return { dataPackets, endPacket, crcPacket };
+}
+/** Builds chunked `0x4B` notification packets (176-byte UTF-8 JSON payload per packet). */
+export function buildNotificationPackets(notification, notifyId = 0) {
+    const dateObj = notification.timestamp instanceof Date
+        ? notification.timestamp
+        : typeof notification.timestamp === 'number'
+            ? new Date(notification.timestamp)
+            : new Date();
+    const timeSec = Math.floor(dateObj.getTime() / 1000);
+    const msgId = typeof notification.msgId === 'number' && Number.isFinite(notification.msgId)
+        ? Math.floor(notification.msgId)
+        : timeSec;
+    const json = JSON.stringify({
+        ncs_notification: {
+            msg_id: msgId,
+            type: 1,
+            app_identifier: notification.appIdentifier ?? 'com.even.web',
+            title: notification.title,
+            subtitle: notification.subtitle ?? '',
+            message: notification.message,
+            time_s: timeSec,
+            date: formatLocalTimestamp(dateObj),
+            display_name: notification.displayName ?? 'Web',
+        },
+        type: 'Add',
+    });
+    const chunks = chunkUtf8Bytes(encoder.encode(json), MAX_NOTIFICATION_CHUNK_BYTES);
+    if (chunks.length > 255) {
+        throw new RangeError('Notification JSON exceeds maximum 255-packet BLE payload size.');
+    }
+    const total = chunks.length;
+    const idByte = notifyId & 0xff;
+    return chunks.map((chunk, idx) => {
+        const packet = new Uint8Array(4 + chunk.length);
+        packet[0] = OPCODE.NOTIFICATION;
+        packet[1] = idByte;
+        packet[2] = total & 0xff;
+        packet[3] = idx & 0xff;
+        packet.set(chunk, 4);
+        return packet;
+    });
+}
+/** Builds chunked `0x04` app notification whitelist packets (177-byte chunks). */
+export function buildWhitelistPackets(apps) {
+    const json = JSON.stringify({
+        calendar_enable: true,
+        call_enable: true,
+        msg_enable: true,
+        ios_mail_enable: true,
+        app: {
+            list: apps.map((entry) => ({ id: entry.id, name: entry.name })),
+            enable: true,
+        },
+    });
+    const chunks = chunkUtf8Bytes(encoder.encode(json), MAX_WHITELIST_CHUNK_BYTES);
+    if (chunks.length > 255) {
+        throw new RangeError('Whitelist JSON exceeds maximum 255-packet BLE payload size.');
+    }
+    const total = chunks.length;
+    return chunks.map((chunk, idx) => {
+        const packet = new Uint8Array(3 + chunk.length);
+        packet[0] = OPCODE.WHITELIST;
+        packet[1] = total & 0xff;
+        packet[2] = idx & 0xff;
+        packet.set(chunk, 3);
+        return packet;
+    });
+}
+function assertQuickNoteSlot(slot) {
+    if (!Number.isInteger(slot) || slot < 1 || slot > 4) {
+        throw new RangeError(`Invalid quick note slot: ${String(slot)}. Expected integer 1..4.`);
+    }
+}
+/** Builds `0x1E` command packet to add or update one of the 4 persistent Quick Note slots. */
+export function buildQuickNoteAddPacket(slot, title, text, versionByte = Math.floor(Date.now() / 1000) & 0xff) {
+    assertQuickNoteSlot(slot);
+    const titleBytes = encoder.encode(title);
+    const textBytes = encoder.encode(text);
+    if (titleBytes.length > 255 || textBytes.length > 255) {
+        throw new RangeError('Quick note title and text must each be <= 255 UTF-8 bytes.');
+    }
+    const payloadLength = 1 + 1 + 5 + 1 + 1 + 1 + titleBytes.length + 1 + 1 + textBytes.length + 2;
+    if (payloadLength > 255) {
+        throw new RangeError('Quick note combined payload exceeds 255-byte single-packet limit.');
+    }
+    const packet = new Uint8Array(12 + titleBytes.length + 2 + textBytes.length);
+    let p = 0;
+    packet[p++] = OPCODE.QUICK_NOTE;
+    packet[p++] = payloadLength & 0xff;
+    packet[p++] = 0x00;
+    packet[p++] = versionByte & 0xff;
+    // Fixed header bytes verified from even_glasses NoteAdd
+    packet[p++] = 0x03;
+    packet[p++] = 0x01;
+    packet[p++] = 0x00;
+    packet[p++] = 0x01;
+    packet[p++] = 0x00;
+    packet[p++] = slot;
+    packet[p++] = 0x01;
+    packet[p++] = titleBytes.length & 0xff;
+    packet.set(titleBytes, p);
+    p += titleBytes.length;
+    packet[p++] = textBytes.length & 0xff;
+    packet[p++] = 0x00;
+    packet.set(textBytes, p);
+    return packet;
+}
+/** Builds `0x1E` 16-byte command packet to clear a persistent Quick Note slot (`1..4`). */
+export function buildQuickNoteDeletePacket(slot) {
+    assertQuickNoteSlot(slot);
+    return new Uint8Array([
+        OPCODE.QUICK_NOTE,
+        0x10,
+        0x00,
+        0xe0,
+        0x03,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        slot,
+        0x00,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+    ]);
+}
+/**
+ * Builds `0x26 0x08` display geometry packet for virtual height (`0..8`) and depth (`1..9`).
+ * Firmware persists changes using a two-step sequence: `preview=true` followed by `preview=false`.
+ */
+export function buildDisplayPositionPacket(height, depth, preview, seq = 0) {
+    if (!Number.isFinite(height) || !Number.isFinite(depth)) {
+        throw new RangeError('Display height and depth must be finite numbers.');
+    }
+    const h = Math.max(0, Math.min(8, Math.round(height)));
+    const d = Math.max(1, Math.min(9, Math.round(depth)));
+    return new Uint8Array([
+        OPCODE.SETTINGS,
+        0x08,
+        0x00,
+        seq & 0xff,
+        0x02,
+        preview ? 0x01 : 0x00,
+        h,
+        d,
+    ]);
+}
+/** Builds `0x26 0x07` dashboard show/hide packet at position `0..8`. */
+export function buildDashboardVisibilityPacket(visible, position = 0, seq = 1) {
+    if (!Number.isFinite(position)) {
+        throw new RangeError('Dashboard position must be a finite number.');
+    }
+    const clampedPos = Math.max(0, Math.min(8, Math.round(position)));
+    return new Uint8Array([
+        OPCODE.SETTINGS,
+        0x07,
+        0x00,
+        seq & 0xff,
+        0x02,
+        visible ? 0x01 : 0x00,
+        clampedPos,
+    ]);
+}
+/**
+ * Builds `0x06 0x16` 22-byte time and weather sync packet.
+ * Encodes local epoch seconds (uint32 LE) and milliseconds (int64 LE) plus weather/format flags.
+ */
+export function buildDashboardTimeSyncPacket(options = {}, seq = 0) {
+    const date = options.date ?? new Date();
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+        throw new RangeError('Dashboard sync date must be a valid Date instance.');
+    }
+    const utcMs = date.getTime();
+    const localOffsetMs = -date.getTimezoneOffset() * 60_000;
+    const localMs = utcMs + localOffsetMs;
+    const localSec = Math.floor(localMs / 1000) >>> 0;
+    const weatherIcon = typeof options.weatherIcon === 'number' && Number.isFinite(options.weatherIcon)
+        ? Math.max(0, Math.min(255, Math.round(options.weatherIcon)))
+        : 0;
+    const temp = typeof options.temperature === 'number' && Number.isFinite(options.temperature)
+        ? Math.max(-128, Math.min(127, Math.round(options.temperature)))
+        : 0;
+    const packet = new Uint8Array(22);
+    const view = new DataView(packet.buffer);
+    packet[0] = OPCODE.DASHBOARD_SYNC;
+    packet[1] = 0x16;
+    packet[2] = 0x00;
+    packet[3] = seq & 0xff;
+    packet[4] = 0x01;
+    view.setUint32(5, localSec, true);
+    view.setBigInt64(9, BigInt(Math.trunc(localMs)), true);
+    packet[17] = weatherIcon & 0xff;
+    view.setInt8(18, temp);
+    packet[19] = options.temperatureUnit === 'fahrenheit' ? 0x01 : 0x00;
+    packet[20] = options.timeFormat === '12h' ? 0x01 : 0x00;
+    packet[21] = 0x02;
+    return packet;
+}
+/** Builds `0x0B` head-up wake angle packet (`0..60` degrees). */
+export function buildHeadUpAnglePacket(angle) {
+    if (!Number.isFinite(angle)) {
+        throw new RangeError('Head-up angle must be a finite number.');
+    }
+    const clamped = Math.max(0, Math.min(60, Math.round(angle)));
+    return new Uint8Array([OPCODE.HEADUP_ANGLE, clamped, 0x01]);
+}
+/** Builds `0x08` persistent head-up display mode packet (`'dashboard'` or `'none'`). */
+export function buildHeadUpModePacket(mode) {
+    const value = HEADUP_MODE_BYTE[mode];
+    if (value === undefined) {
+        throw new RangeError(`Invalid head-up mode: ${String(mode)}. Expected 'dashboard' or 'none'.`);
+    }
+    return new Uint8Array([OPCODE.HEADUP_MODE, 0x06, 0x00, 0x00, 0x03, value]);
+}
+/** Builds `0x26 0x06` persistent double-tap action packet. */
+export function buildDoubleTapActionPacket(action, seq = 0) {
+    const value = DOUBLE_TAP_ACTION_BYTE[action];
+    if (value === undefined) {
+        throw new RangeError(`Invalid double-tap action: ${String(action)}.`);
+    }
+    return new Uint8Array([OPCODE.SETTINGS, 0x06, 0x00, seq & 0xff, 0x05, value]);
+}
+/** Builds `0x27` wear detection toggle packet. */
+export function buildWearDetectionPacket(enabled) {
+    return new Uint8Array([OPCODE.WEAR_DETECTION, enabled ? 0x01 : 0x00]);
+}
+/** Builds `0x0E` microphone control packet (`0x01` enable, `0x00` disable). */
+export function buildMicControlPacket(enabled) {
+    return new Uint8Array([OPCODE.MIC_CONTROL, enabled ? 0x01 : 0x00]);
+}
+function frameNavPacket(body) {
+    const total = 3 + body.length;
+    const packet = new Uint8Array(total);
+    packet[0] = OPCODE.NAVIGATION;
+    packet[1] = total & 0xff;
+    packet[2] = (total >> 8) & 0xff;
+    packet.set(body, 3);
+    return packet;
+}
+export function buildNavInitPacket(seq) {
+    return frameNavPacket([seq & 0xff, 0x00, 0x01]);
+}
+export function buildNavSyncPacket(seq) {
+    return frameNavPacket([seq & 0xff, 0x04, 0x01]);
+}
+export function buildNavExitPacket(seq) {
+    return frameNavPacket([seq & 0xff, 0x05, 0x01]);
+}
+export function buildNavArrivedPacket(seq, prompt = 'Arrived', status = 2) {
+    const promptBytes = truncateUtf8(prompt, 63);
+    return frameNavPacket([seq & 0xff, 0x06, status & 0xff, ...promptBytes]);
+}
+function resolveNavDirectionByte(direction) {
+    if (typeof direction === 'number') {
+        if (!Number.isFinite(direction)) {
+            throw new RangeError('Navigation direction code must be a finite number.');
+        }
+        return direction & 0xff;
+    }
+    const mapped = NAVIGATION_DIRECTION_BYTE[direction];
+    if (mapped === undefined) {
+        throw new RangeError(`Unknown navigation direction: ${String(direction)}.`);
+    }
+    return mapped;
+}
+/** Builds `0x0A` `TRIP_STATUS` packet with firmware-bounded NUL-terminated UTF-8 fields. */
+export function buildNavTripStatusPacket(seq, info) {
+    const dirByte = resolveNavDirectionByte(info.direction);
+    const x = typeof info.x === 'number' && Number.isFinite(info.x) ? Math.max(0, Math.min(0xffff, Math.round(info.x))) : 244;
+    const y = typeof info.y === 'number' && Number.isFinite(info.y) ? Math.max(0, Math.min(0xffff, Math.round(info.y))) : 68;
+    const timeBytes = truncateUtf8(info.timeRemaining ?? '', 23);
+    const distBytes = truncateUtf8(info.distanceRemaining ?? '', 23);
+    const roadBytes = truncateUtf8(info.roadName ?? '', 63);
+    const turnBytes = truncateUtf8(info.turnDistance ?? '', 23);
+    const speedBytes = truncateUtf8(info.speed ?? '', 23);
+    return frameNavPacket([
+        seq & 0xff,
+        0x01,
+        dirByte,
+        x & 0xff,
+        (x >> 8) & 0xff,
+        y & 0xff,
+        (y >> 8) & 0xff,
+        ...timeBytes,
+        0x00,
+        ...distBytes,
+        0x00,
+        ...roadBytes,
+        0x00,
+        ...turnBytes,
+        0x00,
+        ...speedBytes,
+        0x00,
+    ]);
+}
+/** Generates RLE zero-filled mini-map (4,624 zero bytes = 1 packet). */
+export function buildNavBlankMiniMap() {
+    const out = [];
+    for (let remaining = 4624; remaining > 0; remaining -= 255) {
+        out.push(remaining > 255 ? 255 : remaining, 0x00);
+    }
+    return new Uint8Array(out);
+}
+/** Generates raw 16,592-byte zeroed panoramic map payload for blank navigation sessions. */
+export function buildNavBlankPanoramicMap() {
+    return new Uint8Array(16592);
+}
+/** Builds `0x0A` `MAP_OVERVIEW` (`0x02`) packets in 185-byte chunks (1-based `idx16`). */
+export function buildNavMiniMapPackets(seqStart, wireBytes) {
+    const totalChunks = Math.max(1, Math.ceil(wireBytes.length / NAV_MAP_CHUNK_BYTES));
+    const packets = [];
+    let seq = seqStart & 0xff;
+    for (let i = 0; i < totalChunks; i++) {
+        const start = i * NAV_MAP_CHUNK_BYTES;
+        const chunk = wireBytes.subarray(start, Math.min(start + NAV_MAP_CHUNK_BYTES, wireBytes.length));
+        const idx = i + 1;
+        packets.push(frameNavPacket([
+            seq,
+            0x02,
+            totalChunks & 0xff,
+            (totalChunks >> 8) & 0xff,
+            idx & 0xff,
+            (idx >> 8) & 0xff,
+            ...chunk,
+        ]));
+        seq = (seq + 1) & 0xff;
+    }
+    return { packets, nextSeq: seq };
+}
+/** Builds `0x0A` `PANORAMIC_MAP` (`0x03`) packets in 185-byte chunks (1-based `idx16`). */
+export function buildNavPanoramicPackets(seqStart, wireBytes) {
+    const totalChunks = Math.max(1, Math.ceil(wireBytes.length / NAV_MAP_CHUNK_BYTES));
+    const packets = [];
+    let seq = seqStart & 0xff;
+    for (let i = 0; i < totalChunks; i++) {
+        const start = i * NAV_MAP_CHUNK_BYTES;
+        const chunk = wireBytes.subarray(start, Math.min(start + NAV_MAP_CHUNK_BYTES, wireBytes.length));
+        const idx = i + 1;
+        packets.push(frameNavPacket([
+            seq,
+            0x03,
+            totalChunks & 0xff,
+            (totalChunks >> 8) & 0xff,
+            idx & 0xff,
+            (idx >> 8) & 0xff,
+            0x00,
+            ...chunk,
+        ]));
+        seq = (seq + 1) & 0xff;
+    }
+    return { packets, nextSeq: seq };
 }
 /** Translates raw NUS RX notifications into high-level events. */
 export function decodeInboundPacket(side, data) {
     if (data.length < 2)
         return null;
     const [opcode, sub] = data;
+    if (opcode === OPCODE.MIC_AUDIO && data.length >= 3) {
+        return { type: 'audioData', side, seq: sub, data: data.slice(2) };
+    }
+    if (opcode === OPCODE.BMP_CRC && data.length >= 6 && (data[5] === OPCODE.ACK_SUCCESS || data[5] === 0xca)) {
+        return { type: 'ack', side, opcode, ok: data[5] === OPCODE.ACK_SUCCESS };
+    }
     if (opcode === OPCODE.TOUCH_EVENT) {
         switch (sub) {
             case 0x00: return { type: 'tap', side, count: 2 };
@@ -165,6 +655,12 @@ export function decodeInboundPacket(side, data) {
         if (data[2] > 100)
             return null;
         return { type: 'battery', side, percent: data[2] };
+    }
+    if (opcode === OPCODE.SILENT_MODE_QUERY && data.length >= 3 && sub === 0x69) {
+        if (data[2] === 0x0c || data[2] === 0x0a) {
+            return { type: 'silentMode', side, enabled: data[2] === 0x0c };
+        }
+        return null;
     }
     if (sub === OPCODE.ACK_SUCCESS || sub === 0xca) {
         return { type: 'ack', side, opcode, ok: sub === OPCODE.ACK_SUCCESS };
