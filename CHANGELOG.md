@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `startBitmapAnimation(frames, options?)`: experimental e-ink style bitmap animation — pre-encodes and pre-builds `0x15` packet sets for every frame up front, then streams them in sequence (each frame held for `frameDurationMs`, default `1000`, min `50`) with `loop`, `autoplay`, per-frame `durationMs`/`label` overrides, opt-in `concurrent` streaming, `onFrame` progress callbacks, and a `BitmapAnimationController` (`pause()`, `resume()`, `next()`, `prev()`, `goTo()`, `setFrames()` for live sequence swaps, `stop(clear?)`). Any other display session, mode switch, or `disconnect()` cancels the animation via the existing active-display cleanup.
 - Playground “Animation (experimental)” tab: guitar-chord frame sequences for all natural majors, minors, and dominant 7ths (A–G, Am–Gm, A7–G7) rendered to 576×136 canvases with landscape fret diagrams (nut on the left, strings running horizontally, fret numbers labelled, open/muted markers), tunable frame duration / packet delay / loop / concurrent controls, transport buttons (start, pause/resume, prev/next, restart, stop), and a live preview canvas mirroring the frame currently on the glasses.
 
+### Fixed
+- Playground chord diagrams now draw strings top-to-bottom as high e, B, G, D, A, low E (they were previously inverted), and chord sequence entries are case-normalised per token (e.g. `am`, `AM`, `a7` resolve to `Am`, `A7`) instead of failing on lowercase suffixes.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
