@@ -230,6 +230,8 @@ const pcm = await new Lc3StreamDecoder(g1, {
 
 All codec parameters are configuration, not constants: the defaults reflect the verified Even G1 stream (`16 kHz` mono, `10 ms` / `160` samples, `20` bytes/frame = 16 kbps, `200`-byte `0xF1` notifications = `10` frames / `100 ms` per packet). `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
 
+In Chromium 135+ / 139+, you can also pipe those live `onPcm` `Float32Array` chunks into a `MediaStreamAudioDestinationNode` and pass its live audio track directly to `SpeechRecognition.start(audioTrack)` (preferring `processLocally = true` when available) for zero-server live dictation straight from the glasses microphone.
+
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 
 ```ts

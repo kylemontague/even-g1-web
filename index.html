@@ -1159,6 +1159,27 @@
       word-break: break-all;
     }
 
+    .transcript-box {
+      margin: 0.4rem 0 0;
+      padding: 0.75rem 0.85rem;
+      min-block-size: 5.5rem;
+      max-block-size: 200px;
+      overflow: auto;
+      border-radius: var(--radius-sm);
+      background: var(--code-bg);
+      color: var(--code-text);
+      border: 1px solid var(--border);
+      font-size: 0.95rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .transcript-interim {
+      color: var(--muted);
+      font-style: italic;
+    }
+
     .form-divider {
       margin-block: 1.25rem;
       border: 0;
@@ -1837,12 +1858,41 @@ Double-tap either temple to clear the display.</textarea>
                   <div class="panel">
                     <h3>Decoded PCM Stream (LC3 → PCM)</h3>
                     <p class="field-hint">Decodes incoming <code>0xF1</code> LC3 packets into streaming 16 kHz float32 PCM chunks in real time as you speak (verified G1 defaults: 16 kHz mono, 10 ms / 160 samples, 20 B frames @ 16 kbps, 200 B packets).</p>
-                    <div class="field">
-                      <label for="g1-pcm-mode">Error-handling mode</label>
-                      <select id="g1-pcm-mode" name="pcmMode">
-                        <option value="raw" selected>raw — decode through desync, flag it</option>
-                        <option value="assist">assist — conceal to silence + auto-restart</option>
-                      </select>
+                    <fieldset class="control-group">
+                      <legend>PCM stream mode</legend>
+                      <div class="radio-grid">
+                        <div class="choice-row">
+                          <input type="radio" id="g1-pcm-output-audio" name="pcmOutputMode" value="audio" checked>
+                          <label for="g1-pcm-output-audio">PCM Audio (waveform &amp; playback)</label>
+                        </div>
+                        <div class="choice-row">
+                          <input type="radio" id="g1-pcm-output-transcribe" name="pcmOutputMode" value="transcribe">
+                          <label for="g1-pcm-output-transcribe">Live Transcription (Web Speech API)</label>
+                        </div>
+                      </div>
+                    </fieldset>
+                    <div class="field-row" style="margin-block-start: 0.65rem;">
+                      <div class="field">
+                        <label for="g1-pcm-mode">Error-handling mode</label>
+                        <select id="g1-pcm-mode" name="pcmMode">
+                          <option value="raw" selected>raw — decode through desync, flag it</option>
+                          <option value="assist">assist — conceal to silence + auto-restart</option>
+                        </select>
+                      </div>
+                      <div class="field" id="g1-pcm-lang-field" hidden>
+                        <label for="g1-pcm-lang">Transcription language</label>
+                        <select id="g1-pcm-lang" name="pcmLang">
+                          <option value="en-US">English (US)</option>
+                          <option value="en-GB">English (UK)</option>
+                          <option value="en-AU">English (AU)</option>
+                          <option value="de-DE">German</option>
+                          <option value="es-ES">Spanish</option>
+                          <option value="fr-FR">French</option>
+                          <option value="it-IT">Italian</option>
+                          <option value="ja-JP">Japanese</option>
+                          <option value="zh-CN">Chinese (Mandarin)</option>
+                        </select>
+                      </div>
                     </div>
                     <div class="choice-row" style="margin-block-start: 0.5rem;">
                       <input type="checkbox" id="g1-pcm-prime-display" name="pcmPrimeDisplay" checked>
@@ -1867,6 +1917,17 @@ Double-tap either temple to clear the display.</textarea>
                       <div class="stat-chip">Level: <strong id="g1-pcm-level">—</strong></div>
                     </div>
                     <canvas id="g1-pcm-waveform" width="480" height="56" aria-label="Live decoded PCM waveform" style="display: block; width: 100%; height: 56px; margin-block-start: 0.75rem; border-radius: 8px; background: #07120d; border: 1px solid rgba(74, 222, 128, 0.2);"></canvas>
+                    <div id="g1-pcm-transcript-panel" style="margin-block-start: 0.75rem;" hidden>
+                      <div class="field-label-row">
+                        <span style="font-size: 0.85rem; font-weight: 600;">Live Transcript (Web Speech API)</span>
+                        <span id="g1-pcm-stt-status" class="field-hint" role="status">Ready (Chromium 135+ MediaStreamTrack)</span>
+                      </div>
+                      <div id="g1-pcm-transcript" class="transcript-box" tabindex="0"><span id="g1-pcm-transcript-placeholder" class="transcript-interim">Spoken text from your G1 glasses will stream here in real time...</span><span id="g1-pcm-transcript-final" aria-live="polite" aria-atomic="false"></span><span id="g1-pcm-transcript-interim" class="transcript-interim" aria-live="off"></span></div>
+                      <div class="form-actions" style="margin-block-start: 0.45rem;">
+                        <button type="button" class="btn btn-sm" id="g1-pcm-copy-transcript" disabled>Copy Transcript</button>
+                        <button type="button" class="btn btn-sm" id="g1-pcm-clear-transcript" disabled>Clear Transcript</button>
+                      </div>
+                    </div>
                     <audio id="g1-pcm-player" controls hidden style="width: 100%; margin-block-start: 0.75rem;"></audio>
                     <div class="field" style="margin-block-start: 0.75rem;">
                       <label for="g1-pcm-file-input">Decode a local .lc3 capture (16 kHz / 10 ms / 20 B)</label>
@@ -1883,17 +1944,20 @@ Double-tap either temple to clear the display.</textarea>
                         </button>
                         <span class="tip" role="status"></span>
                       </span>
-                      <pre tabindex="0"><code id="code-pcm"><span class="tok-cm">// Decode the mic LC3 stream to real-time PCM chunks (16 kHz mono float32)</span>
-<span class="tok-cm">// Defaults match the verified G1 stream: 16 kHz, 10 ms, 20 B frames, 200 B packets, 100 ms chunks</span>
+                      <pre tabindex="0"><code id="code-pcm"><span class="tok-cm">// Decode G1 mic LC3 → real-time PCM and pipe into Chrome's Web Speech API</span>
 <span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-var">Lc3StreamDecoder</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web/lc3'</span><span class="tok-pun">;</span>
 
-<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-fn">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
-  <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span><span class="tok-pun">,</span> <span class="tok-prop">startMs</span><span class="tok-pun">,</span> <span class="tok-prop">endMs</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">transcriber</span><span class="tok-pun">.</span><span class="tok-fn">feed</span><span class="tok-pun">(</span><span class="tok-prop">data</span><span class="tok-pun">),</span>
-  <span class="tok-fn">onLoss</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">reason</span><span class="tok-pun">,</span> <span class="tok-prop">missingNotifications</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">warn</span><span class="tok-pun">(</span><span class="tok-str">'loss:'</span><span class="tok-pun">,</span> <span class="tok-prop">reason</span><span class="tok-pun">),</span>
-<span class="tok-pun">});</span>
+<span class="tok-kw">const</span> <span class="tok-var">ctx</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-fn">AudioContext</span><span class="tok-pun">({</span> <span class="tok-prop">sampleRate</span><span class="tok-pun">:</span> <span class="tok-num">16000</span> <span class="tok-pun">});</span>
+<span class="tok-kw">const</span> <span class="tok-var">dest</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createMediaStreamDestination</span><span class="tok-pun">();</span>
+<span class="tok-kw">const</span> <span class="tok-var">recognition</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-fn">SpeechRecognition</span><span class="tok-pun">();</span>
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-prop">continuous</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-prop">interimResults</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">onresult</span> <span class="tok-pun">=</span> <span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">);</span>
 
-<span class="tok-cm">// pcm.frameCount / concealedFrames / lostNotifications / degraded / misaligned / restarts</span>
-<span class="tok-kw">await</span> <span class="tok-var">pcm</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span></code></pre>
+<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-fn">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
+  <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-fn">scheduleOnMediaStreamDest</span><span class="tok-pun">(</span><span class="tok-var">ctx</span><span class="tok-pun">,</span> <span class="tok-var">dest</span><span class="tok-pun">,</span> <span class="tok-var">data</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">start</span><span class="tok-pun">(</span><span class="tok-var">dest</span><span class="tok-pun">.</span><span class="tok-prop">stream</span><span class="tok-pun">.</span><span class="tok-fn">getAudioTracks</span><span class="tok-pun">()[</span><span class="tok-num">0</span><span class="tok-pun">]);</span>
                     </div>
                   </div>
                 </div>
@@ -2774,6 +2838,17 @@ Double-tap either temple to clear the display.</textarea>
     const pcmDownloadLc3Btn = document.getElementById('g1-pcm-download-lc3');
     const pcmWaveformCanvas = document.getElementById('g1-pcm-waveform');
     const pcmWaveformCtx = pcmWaveformCanvas.getContext('2d');
+    const pcmOutputRadios = Array.from(document.querySelectorAll('input[name="pcmOutputMode"]'));
+    const pcmLangField = document.getElementById('g1-pcm-lang-field');
+    const pcmLangSel = document.getElementById('g1-pcm-lang');
+    const pcmTranscriptPanel = document.getElementById('g1-pcm-transcript-panel');
+    const pcmSttStatusEl = document.getElementById('g1-pcm-stt-status');
+    const pcmTranscriptBox = document.getElementById('g1-pcm-transcript');
+    const pcmTranscriptPlaceholder = document.getElementById('g1-pcm-transcript-placeholder');
+    const pcmTranscriptFinalEl = document.getElementById('g1-pcm-transcript-final');
+    const pcmTranscriptInterimEl = document.getElementById('g1-pcm-transcript-interim');
+    const pcmCopyTranscriptBtn = document.getElementById('g1-pcm-copy-transcript');
+    const pcmClearTranscriptBtn = document.getElementById('g1-pcm-clear-transcript');
     const pcmPlayer = document.getElementById('g1-pcm-player');
     const pcmFileInput = document.getElementById('g1-pcm-file-input');
     const pcmPrimeDisplayCheckbox = document.getElementById('g1-pcm-prime-display');
@@ -2819,10 +2894,19 @@ Double-tap either temple to clear the display.</textarea>
     let unsubPcmAudioTap = null;
     let pcmDisplayPrimed = false;
     let pcmAudioCtx = null;
+    let pcmSpeakerGain = null;
     let pcmNextPlayTime = 0;
     let pcmLiveMonitorOn = false;
     const pcmLiveSources = new Set();
     let pcmWaveHistory = [];
+    let pcmStreamDest = null;
+    let pcmKeepaliveNode = null;
+    let pcmSpeechRecognition = null;
+    let pcmSpeechActive = false;
+    let pcmSpeechShouldRun = false;
+    let pcmSpeechRestartCount = 0;
+    let pcmSpeechRestartTimer = null;
+    let pcmFinalTranscript = '';
     let currentTabId = 'tab-text';
     let currentImageSource = drawCanvas;
     let previewPages = [''];
@@ -3506,10 +3590,12 @@ Double-tap either temple to clear the display.</textarea>
     });
 
     window.addEventListener('pagehide', () => {
+      stopLiveTranscription();
       stopLivePcmPlayback(true);
       if (pcmAudioCtx) {
         void pcmAudioCtx.close().catch(() => {});
         pcmAudioCtx = null;
+        pcmSpeakerGain = null;
       }
       if (pcmPlayerUrl) {
         URL.revokeObjectURL(pcmPlayerUrl);
@@ -4022,6 +4108,7 @@ Double-tap either temple to clear the display.</textarea>
           logEvent('pcm stop error', err instanceof Error ? err.message : String(err));
         }
         cleanupPcmTap();
+        stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
@@ -4196,17 +4283,42 @@ Double-tap either temple to clear the display.</textarea>
         pcmLiveMonitorOn = false;
         pcmMonitorToggleBtn.textContent = 'Live Playback: Off';
         pcmMonitorToggleBtn.setAttribute('aria-pressed', 'false');
+        if (pcmSpeakerGain && pcmAudioCtx) {
+          pcmSpeakerGain.gain.setValueAtTime(0, pcmAudioCtx.currentTime);
+        }
       }
     }
 
+    async function ensurePcmAudioContext() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        throw new Error('Web Audio API is unavailable in this browser');
+      }
+      if (!pcmAudioCtx) {
+        try {
+          pcmAudioCtx = new AudioCtx({ sampleRate: DEFAULT_LC3.sampleRateHz });
+        } catch {
+          pcmAudioCtx = new AudioCtx();
+        }
+        pcmSpeakerGain = pcmAudioCtx.createGain();
+        pcmSpeakerGain.gain.value = pcmLiveMonitorOn ? 1 : 0;
+        pcmSpeakerGain.connect(pcmAudioCtx.destination);
+      }
+      await pcmAudioCtx.resume();
+      return pcmAudioCtx;
+    }
+
     function scheduleLivePcmChunk(samples) {
-      if (!pcmLiveMonitorOn || !pcmAudioCtx || pcmAudioCtx.state !== 'running') return;
+      if ((!pcmLiveMonitorOn && !pcmSpeechActive) || !pcmAudioCtx || pcmAudioCtx.state !== 'running') {
+        return;
+      }
       if (!(samples instanceof Float32Array) || !samples.length) return;
       const buf = pcmAudioCtx.createBuffer(1, samples.length, DEFAULT_LC3.sampleRateHz);
       buf.copyToChannel(samples, 0);
       const src = pcmAudioCtx.createBufferSource();
       src.buffer = buf;
-      src.connect(pcmAudioCtx.destination);
+      if (pcmSpeakerGain) src.connect(pcmSpeakerGain);
+      if (pcmSpeechActive && pcmStreamDest) src.connect(pcmStreamDest);
       const now = pcmAudioCtx.currentTime;
       if (pcmNextPlayTime < now + 0.02 || pcmNextPlayTime > now + 0.5) {
         pcmNextPlayTime = now + 0.12;
@@ -4224,28 +4336,222 @@ Double-tap either temple to clear the display.</textarea>
       });
     }
 
+    function getPcmOutputMode() {
+      const checked = pcmOutputRadios.find((r) => r.checked);
+      return checked?.value === 'transcribe' ? 'transcribe' : 'audio';
+    }
+
+    function renderTranscriptText(finalText, interimText) {
+      const hasContent = Boolean(finalText || interimText);
+      pcmTranscriptPlaceholder.hidden = hasContent;
+      pcmTranscriptFinalEl.textContent = finalText && interimText ? `${finalText} ` : finalText;
+      pcmTranscriptInterimEl.textContent = interimText;
+      pcmCopyTranscriptBtn.disabled = !finalText;
+      pcmClearTranscriptBtn.disabled = !hasContent;
+      pcmTranscriptBox.scrollTop = pcmTranscriptBox.scrollHeight;
+    }
+
+    function updatePcmOutputModeUI() {
+      const mode = getPcmOutputMode();
+      const streaming = Boolean(activePcm?.isActive);
+      pcmLangField.hidden = mode !== 'transcribe';
+      pcmTranscriptPanel.hidden = mode !== 'transcribe' && pcmFinalTranscript.length === 0 && !pcmSpeechActive;
+      for (const radio of pcmOutputRadios) radio.disabled = streaming;
+      pcmLangSel.disabled = streaming;
+      pcmToggleBtn.textContent = streaming
+        ? (mode === 'transcribe' ? 'Stop Live Transcription' : 'Stop PCM Stream')
+        : (mode === 'transcribe' ? 'Start Live Transcription' : 'Start PCM Stream');
+    }
+
+    function stopLiveTranscription() {
+      pcmSpeechShouldRun = false;
+      pcmSpeechActive = false;
+      if (pcmSpeechRestartTimer !== null) {
+        clearTimeout(pcmSpeechRestartTimer);
+        pcmSpeechRestartTimer = null;
+      }
+      if (pcmSpeechRecognition) {
+        const rec = pcmSpeechRecognition;
+        pcmSpeechRecognition = null;
+        try {
+          rec.stop();
+        } catch {
+          // Ignore errors when stopping already-ended recognition.
+        }
+      }
+      if (pcmKeepaliveNode) {
+        try {
+          pcmKeepaliveNode.stop();
+          pcmKeepaliveNode.disconnect();
+        } catch {
+          // Ignore errors cleaning up keepalive source.
+        }
+        pcmKeepaliveNode = null;
+      }
+      pcmStreamDest = null;
+      renderTranscriptText(pcmFinalTranscript, '');
+      if (pcmSttStatusEl) {
+        pcmSttStatusEl.textContent = pcmFinalTranscript
+          ? 'Stopped'
+          : 'Ready (Chromium 135+ MediaStreamTrack)';
+      }
+    }
+
+    async function prepareLiveTranscription(lang) {
+      const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognitionCtor) {
+        pcmSttStatusEl.textContent = 'Web Speech API unavailable in this browser (requires Chromium).';
+        logEvent('pcm stt error', 'SpeechRecognition is unavailable in this browser');
+        return { ok: false };
+      }
+
+      const ctx = await ensurePcmAudioContext();
+      if (pcmKeepaliveNode) {
+        try {
+          pcmKeepaliveNode.stop();
+          pcmKeepaliveNode.disconnect();
+        } catch {
+          // Ignore cleanup errors.
+        }
+        pcmKeepaliveNode = null;
+      }
+      pcmStreamDest = ctx.createMediaStreamDestination();
+      pcmKeepaliveNode = ctx.createConstantSource();
+      pcmKeepaliveNode.offset.value = 0;
+      pcmKeepaliveNode.connect(pcmStreamDest);
+      pcmKeepaliveNode.start();
+
+      const audioTrack = pcmStreamDest.stream.getAudioTracks()[0];
+      if (!audioTrack || audioTrack.readyState !== 'live') {
+        stopLiveTranscription();
+        pcmSttStatusEl.textContent = 'Failed to create live Web Audio MediaStreamTrack.';
+        return { ok: false };
+      }
+
+      let useLocal = false;
+      if (typeof SpeechRecognitionCtor.available === 'function') {
+        try {
+          const status = await SpeechRecognitionCtor.available({ langs: [lang], processLocally: true });
+          if (status === 'available') {
+            useLocal = true;
+          } else if (
+            (status === 'downloadable' || status === 'downloading') &&
+            typeof SpeechRecognitionCtor.install === 'function'
+          ) {
+            pcmSttStatusEl.textContent = `Installing on-device speech pack (${lang})...`;
+            logEvent('pcm stt', `Installing on-device speech pack for ${lang}`);
+            const installed = await SpeechRecognitionCtor.install({ langs: [lang] });
+            useLocal = installed !== false;
+          }
+        } catch (err) {
+          logEvent('pcm stt note', `On-device check fallback (${err instanceof Error ? err.message : String(err)})`);
+        }
+      }
+
+      return { ok: true, SpeechRecognitionCtor, audioTrack, useLocal, lang };
+    }
+
+    function startLiveTranscriptionSession(prep) {
+      pcmSpeechActive = true;
+      pcmSpeechShouldRun = true;
+      pcmSpeechRestartCount = 0;
+
+      const launch = () => {
+        if (!pcmSpeechShouldRun || !activePcm?.isActive || prep.audioTrack.readyState !== 'live') {
+          return;
+        }
+        const rec = new prep.SpeechRecognitionCtor();
+        pcmSpeechRecognition = rec;
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = prep.lang;
+        if (prep.useLocal && 'processLocally' in rec) {
+          rec.processLocally = true;
+        }
+
+        rec.onstart = () => {
+          if (!pcmSpeechShouldRun) return;
+          pcmSttStatusEl.textContent = `Listening (${prep.useLocal ? 'on-device' : 'browser speech'}, ${prep.lang})`;
+        };
+
+        rec.onresult = (event) => {
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const result = event.results[i];
+            const transcript = result[0]?.transcript ?? '';
+            if (result.isFinal) {
+              const trimmed = transcript.trim();
+              if (trimmed) {
+                pcmFinalTranscript = pcmFinalTranscript ? `${pcmFinalTranscript} ${trimmed}` : trimmed;
+              }
+            } else {
+              interim += transcript;
+            }
+          }
+          renderTranscriptText(pcmFinalTranscript, interim.trim());
+        };
+
+        rec.onerror = (event) => {
+          if (event.error === 'no-speech' || event.error === 'aborted') return;
+          const fatalErrors = ['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture'];
+          if (fatalErrors.includes(event.error)) {
+            pcmSpeechShouldRun = false;
+            pcmSttStatusEl.textContent = `Speech error (${event.error}) — requires Chromium 135+ MediaStreamTrack support`;
+          } else {
+            pcmSttStatusEl.textContent = `Speech error: ${event.error}`;
+          }
+          logEvent('pcm stt error', event.error || 'unknown error');
+        };
+
+        rec.onend = () => {
+          if (pcmSpeechRecognition === rec) pcmSpeechRecognition = null;
+          if (!pcmSpeechShouldRun || !activePcm?.isActive || prep.audioTrack.readyState !== 'live') {
+            return;
+          }
+          if (pcmSpeechRestartCount >= 10) {
+            pcmSttStatusEl.textContent = 'Stopped (restart limit reached)';
+            pcmSpeechShouldRun = false;
+            return;
+          }
+          pcmSpeechRestartCount += 1;
+          pcmSpeechRestartTimer = setTimeout(() => {
+            pcmSpeechRestartTimer = null;
+            launch();
+          }, 250);
+        };
+
+        try {
+          rec.start(prep.audioTrack);
+        } catch (err) {
+          pcmSpeechShouldRun = false;
+          pcmSpeechActive = false;
+          const msg = err instanceof Error ? err.message : String(err);
+          pcmSttStatusEl.textContent = `Speech track start failed (needs Chromium 135+): ${msg}`;
+          logEvent('pcm stt error', msg);
+        }
+      };
+
+      launch();
+    }
+
     pcmMonitorToggleBtn.addEventListener('click', async () => {
       if (pcmLiveMonitorOn) {
-        stopLivePcmPlayback(true);
+        if (pcmSpeechActive && pcmSpeakerGain && pcmAudioCtx) {
+          pcmLiveMonitorOn = false;
+          pcmMonitorToggleBtn.textContent = 'Live Playback: Off';
+          pcmMonitorToggleBtn.setAttribute('aria-pressed', 'false');
+          pcmSpeakerGain.gain.setValueAtTime(0, pcmAudioCtx.currentTime);
+        } else {
+          stopLivePcmPlayback(true);
+        }
         logEvent('pcm live playback', 'Muted real-time PCM monitor');
         return;
       }
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) {
-        logEvent('pcm live playback', 'Web Audio API is unavailable in this browser');
-        return;
-      }
       try {
-        if (!pcmAudioCtx) {
-          try {
-            pcmAudioCtx = new AudioCtx({ sampleRate: DEFAULT_LC3.sampleRateHz });
-          } catch {
-            pcmAudioCtx = new AudioCtx();
-          }
-        }
-        await pcmAudioCtx.resume();
-        pcmNextPlayTime = 0;
+        const ctx = await ensurePcmAudioContext();
+        if (!pcmSpeechActive) pcmNextPlayTime = 0;
         pcmLiveMonitorOn = true;
+        if (pcmSpeakerGain) pcmSpeakerGain.gain.setValueAtTime(1, ctx.currentTime);
         pcmMonitorToggleBtn.textContent = 'Live Playback: On';
         pcmMonitorToggleBtn.setAttribute('aria-pressed', 'true');
         logEvent('pcm live playback', `Streaming decoded PCM chunks at ${DEFAULT_LC3.sampleRateHz} Hz`);
@@ -4253,6 +4559,43 @@ Double-tap either temple to clear the display.</textarea>
         logEvent('pcm live playback error', err instanceof Error ? err.message : String(err));
       }
     });
+
+    for (const radio of pcmOutputRadios) {
+      radio.addEventListener('change', () => updatePcmOutputModeUI());
+    }
+
+    pcmCopyTranscriptBtn.addEventListener('click', async () => {
+      if (!pcmFinalTranscript) return;
+      try {
+        await navigator.clipboard.writeText(pcmFinalTranscript);
+        const orig = pcmCopyTranscriptBtn.textContent;
+        pcmCopyTranscriptBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          pcmCopyTranscriptBtn.textContent = orig;
+        }, 1200);
+      } catch (err) {
+        logEvent('transcript copy error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    pcmClearTranscriptBtn.addEventListener('click', () => {
+      pcmFinalTranscript = '';
+      renderTranscriptText('', '');
+      updatePcmOutputModeUI();
+    });
+
+    function initPcmLanguageDefault() {
+      const browserLang = (navigator.language || 'en-US').toLowerCase();
+      const options = Array.from(pcmLangSel.options);
+      const exact = options.find((opt) => opt.value.toLowerCase() === browserLang);
+      if (exact) {
+        pcmLangSel.value = exact.value;
+        return;
+      }
+      const prefix = browserLang.split('-')[0];
+      const partial = options.find((opt) => opt.value.toLowerCase().startsWith(`${prefix}-`));
+      if (partial) pcmLangSel.value = partial.value;
+    }
 
     async function clearPrimedPcmDisplay() {
       if (!pcmDisplayPrimed) return;
@@ -4329,7 +4672,7 @@ Double-tap either temple to clear the display.</textarea>
     }
 
     function updatePcmUI(active) {
-      pcmToggleBtn.textContent = active ? 'Stop PCM Stream' : 'Start PCM Stream';
+      updatePcmOutputModeUI();
       pcmStateEl.textContent = active ? `streaming (${activePcm?.side ?? 'right'})` : 'idle';
       pcmDownloadBtn.disabled = capturedPcmChunks.length === 0;
       pcmDownloadLc3Btn.disabled = capturedPcmRawFrames.length === 0;
@@ -4367,6 +4710,7 @@ Double-tap either temple to clear the display.</textarea>
           logEvent('pcm stop error', err instanceof Error ? err.message : String(err));
         }
         cleanupPcmTap();
+        stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
@@ -4386,6 +4730,22 @@ Double-tap either temple to clear the display.</textarea>
       if (client.connectionState.status === 'disconnected') {
         logEvent('startPcmStream', 'Connect at least one G1 arm first to decode the mic stream.');
         return;
+      }
+
+      const outputMode = getPcmOutputMode();
+      let sttPrep = null;
+      if (outputMode === 'transcribe') {
+        pcmTranscriptPanel.hidden = false;
+        pcmSttStatusEl.textContent = 'Preparing Web Speech track...';
+        try {
+          sttPrep = await prepareLiveTranscription(pcmLangSel.value);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          pcmSttStatusEl.textContent = `Speech setup failed: ${msg}`;
+          logEvent('pcm stt error', msg);
+          return;
+        }
+        if (!sttPrep.ok) return;
       }
 
       if (activeMic?.isActive) {
@@ -4458,6 +4818,7 @@ Double-tap either temple to clear the display.</textarea>
             updatePcmUI(streamActive);
             if (!streamActive && !activePcm?.isActive) {
               cleanupPcmTap();
+              stopLiveTranscription();
               stopLivePcmPlayback(false);
               activePcm = null;
               void clearPrimedPcmDisplay();
@@ -4470,11 +4831,18 @@ Double-tap either temple to clear the display.</textarea>
             logEvent('pcm observer error', err.message);
           },
         });
+        if (sttPrep?.ok) {
+          startLiveTranscriptionSession(sttPrep);
+        }
         updatePcmUI(true);
         updatePcmStats();
-        logEvent('startPcmStream', `Decoding LC3 → PCM (${config.mode} mode) from ${activePcm.side} arm`);
+        logEvent(
+          'startPcmStream',
+          `Decoding LC3 → ${outputMode === 'transcribe' ? `live Web Speech (${sttPrep.lang})` : 'PCM'} (${config.mode} mode) from ${activePcm.side} arm`,
+        );
       } catch (err) {
         cleanupPcmTap();
+        stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
@@ -4584,6 +4952,8 @@ Double-tap either temple to clear the display.</textarea>
 
     drawFlowchartPreset();
     resetPcmWaveform();
+    initPcmLanguageDefault();
+    updatePcmOutputModeUI();
     updateBrowserSupportBanner();
     updateConnectionUI(client.connectionState);
     updateModeFieldsets();
