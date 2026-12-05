@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Low-level stateful `Lc3Decoder` (float32 decode + `conceal()` PLC) and `Lc3Encoder` (int16 encode, used for round-trip tests), plus `scripts/build-lc3-wasm.sh` to regenerate the vendored WASM from a pinned google/liblc3 checkout.
 - Error-handling modes: `mode: 'raw'` (default — decode through an unrecoverable desync and flag it) or `mode: 'assist'` (stop decoding misaligned data, conceal to silence, and optionally auto-restart the mic stream with `restartOnDesync`, `restartCooldownMs`, and `maxRestarts` guards). `Lc3LossInfo` gains `reason: 'lost' | 'desync'`; the controller exposes `misaligned` and `restarts`.
 - `scripts/analyze-lc3-capture.mjs` probe that brute-forces sample rate / frame duration / start offset against a raw `.lc3` capture, scores decodes, flags ambiguous candidates, and exports WAV files for listening.
+- Playground "Mic PCM" tab: live LC3→PCM decoding with tunable codec parameters, raw/assist mode toggle, decode stats (frames, concealment, losses, restarts), a live level meter, and `.wav` export.
 
 ## [0.2.0] - 2026-12-04
 
