@@ -6293,7 +6293,7 @@ Double-tap either temple to clear the display.</textarea>
       ctx.textAlign = 'center';
       for (let s = 0; s < 6; s += 1) {
         const y = firstStringY + s * stringGapY;
-        const marker = shape[s];
+        const marker = shape[5 - s];
         if (marker === 0) {
           ctx.fillText('o', nutX - 18, y);
         } else if (marker === null || marker === undefined) {
@@ -6307,7 +6307,7 @@ Double-tap either temple to clear the display.</textarea>
       }
 
       for (let s = 0; s < 6; s += 1) {
-        const fret = shape[s];
+        const fret = shape[5 - s];
         if (typeof fret === 'number' && fret > 0) {
           const x = nutX + (fret - baseFret + 0.5) * fretSpan;
           const y = firstStringY + s * stringGapY;
@@ -6320,10 +6320,15 @@ Double-tap either temple to clear the display.</textarea>
       return canvas;
     }
 
+    function normalizeChordName(token) {
+      if (!token) return '';
+      return token[0].toUpperCase() + token.slice(1).toLowerCase();
+    }
+
     function buildChordFrames(seqText) {
       const names = (seqText || '')
         .split(',')
-        .map((part) => part.trim().toUpperCase())
+        .map((part) => normalizeChordName(part.trim()))
         .filter(Boolean);
       if (names.length === 0) {
         throw new Error('Enter at least one chord, e.g. "A, C, G"');
