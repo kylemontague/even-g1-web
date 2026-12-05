@@ -195,14 +195,12 @@ await g1.clearScreen();
 await g1.showStaticText('Listening...', { mode: 'streaming' });
 
 const pcmStream = new Lc3StreamDecoder(g1, {
-  sampleRateHz: 16000,   // Even G1 verified 16 kHz mono, 10 ms frames
-  frameDurationUs: 10000,
-  frameBytes: 20,        // 16 kbps (10 frames per 200 B 0xF1 notification)
-  notificationBytes: 200,
-  chunkMs: 100,          // coalesce decoded PCM into ~100 ms chunks
+  mode: 'assist', // optional: 'raw' (default) | 'assist' (conceal + auto-restart on desync)
+  // Built-in defaults match the verified G1 stream:
+  // sampleRateHz: 16000, frameDurationUs: 10000, frameBytes: 20, notificationBytes: 200, chunkMs: 100
 });
 const pcm = await pcmStream.start({
-  onPcm: ({ data, startMs, endMs }) => feedToTranscriber(data), // Float32Array @ 16 kHz mono
+  onPcm: ({ data, startMs, endMs }) => feedToTranscriber(data), // Real-time Float32Array @ 16 kHz mono
   onLoss: ({ missingNotifications, concealedFrames }) => console.warn('BLE loss', missingNotifications),
 });
 // pcm.frameCount / pcm.concealedFrames / pcm.lostNotifications / pcm.degraded

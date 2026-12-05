@@ -1836,40 +1836,13 @@ Double-tap either temple to clear the display.</textarea>
                 <div role="tabpanel" id="panel-pcm" aria-labelledby="tab-pcm" hidden>
                   <div class="panel">
                     <h3>Decoded PCM Stream (LC3 → PCM)</h3>
-                    <p class="field-hint">Decodes the glasses microphone LC3 stream into usable PCM via <code>Lc3StreamDecoder</code> (vendored liblc3 WASM). Defaults match the verified Even G1 stream (16 kHz mono, 10 ms / 160 samples, 20 B LC3 frames = 16 kbps, 200 B <code>0xF1</code> notifications = 10 frames / 100 ms each).</p>
-                    <div class="field-row">
-                      <div class="field">
-                        <label for="g1-pcm-mode">Error-handling mode</label>
-                        <select id="g1-pcm-mode" name="pcmMode">
-                          <option value="raw" selected>raw — decode through desync, flag it</option>
-                          <option value="assist">assist — conceal to silence + auto-restart</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label for="g1-pcm-chunk-ms">PCM chunk (ms)</label>
-                        <input type="number" id="g1-pcm-chunk-ms" name="pcmChunkMs" min="0" step="10" value="100">
-                      </div>
-                    </div>
-                    <div class="field-row">
-                      <div class="field">
-                        <label for="g1-pcm-sample-rate">Sample rate (Hz)</label>
-                        <input type="number" id="g1-pcm-sample-rate" name="pcmSampleRate" min="8000" max="48000" step="1000" value="16000">
-                      </div>
-                      <div class="field">
-                        <label for="g1-pcm-frame-dt">Frame duration (µs)</label>
-                        <select id="g1-pcm-frame-dt" name="pcmFrameDt">
-                          <option value="7500">7500</option>
-                          <option value="10000" selected>10000</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label for="g1-pcm-frame-bytes">Frame bytes</label>
-                        <input type="number" id="g1-pcm-frame-bytes" name="pcmFrameBytes" min="20" max="400" step="1" value="20">
-                      </div>
-                      <div class="field">
-                        <label for="g1-pcm-notification-bytes">BLE notification bytes (0 = unknown)</label>
-                        <input type="number" id="g1-pcm-notification-bytes" name="pcmNotificationBytes" min="0" step="1" value="200">
-                      </div>
+                    <p class="field-hint">Decodes incoming <code>0xF1</code> LC3 packets into streaming 16 kHz float32 PCM chunks in real time as you speak (verified G1 defaults: 16 kHz mono, 10 ms / 160 samples, 20 B frames @ 16 kbps, 200 B packets).</p>
+                    <div class="field">
+                      <label for="g1-pcm-mode">Error-handling mode</label>
+                      <select id="g1-pcm-mode" name="pcmMode">
+                        <option value="raw" selected>raw — decode through desync, flag it</option>
+                        <option value="assist">assist — conceal to silence + auto-restart</option>
+                      </select>
                     </div>
                     <div class="choice-row" style="margin-block-start: 0.5rem;">
                       <input type="checkbox" id="g1-pcm-prime-display" name="pcmPrimeDisplay" checked>
@@ -1877,9 +1850,11 @@ Double-tap either temple to clear the display.</textarea>
                     </div>
                     <div class="form-actions" style="margin-block-start: 0.65rem;">
                       <button type="button" class="btn btn-primary" id="g1-pcm-toggle">Start PCM Stream</button>
+                      <button type="button" class="btn" id="g1-pcm-monitor-toggle" aria-pressed="false">Live Playback: Off</button>
                       <button type="button" class="btn" id="g1-pcm-download" disabled>Download .wav</button>
                       <button type="button" class="btn" id="g1-pcm-download-lc3" disabled>Download raw .lc3</button>
                     </div>
+                    <span class="field-hint">Tip: Enable <strong>Live Playback</strong> before or during streaming to hear decoded PCM chunks in real time (use headphones to avoid feedback).</span>
                     <div class="stat-grid" aria-live="polite">
                       <div class="stat-chip">State: <strong id="g1-pcm-state">idle</strong></div>
                       <div class="stat-chip">Packet size: <strong id="g1-pcm-packet-size">—</strong></div>
@@ -1891,9 +1866,10 @@ Double-tap either temple to clear the display.</textarea>
                       <div class="stat-chip">Captured: <strong id="g1-pcm-seconds">0.0s</strong></div>
                       <div class="stat-chip">Level: <strong id="g1-pcm-level">—</strong></div>
                     </div>
+                    <canvas id="g1-pcm-waveform" width="480" height="56" aria-label="Live decoded PCM waveform" style="display: block; width: 100%; height: 56px; margin-block-start: 0.75rem; border-radius: 8px; background: #07120d; border: 1px solid rgba(74, 222, 128, 0.2);"></canvas>
                     <audio id="g1-pcm-player" controls hidden style="width: 100%; margin-block-start: 0.75rem;"></audio>
                     <div class="field" style="margin-block-start: 0.75rem;">
-                      <label for="g1-pcm-file-input">Decode a local .lc3 capture using the settings above</label>
+                      <label for="g1-pcm-file-input">Decode a local .lc3 capture (16 kHz / 10 ms / 20 B)</label>
                       <input type="file" id="g1-pcm-file-input" name="pcmFileInput" accept=".lc3,.bin,application/octet-stream">
                     </div>
 
@@ -1907,17 +1883,11 @@ Double-tap either temple to clear the display.</textarea>
                         </button>
                         <span class="tip" role="status"></span>
                       </span>
-                      <pre tabindex="0"><code id="code-pcm"><span class="tok-cm">// Decode the mic LC3 stream to streaming PCM (float32 @ 16 kHz mono)</span>
+                      <pre tabindex="0"><code id="code-pcm"><span class="tok-cm">// Decode the mic LC3 stream to real-time PCM chunks (16 kHz mono float32)</span>
+<span class="tok-cm">// Defaults match the verified G1 stream: 16 kHz, 10 ms, 20 B frames, 200 B packets, 100 ms chunks</span>
 <span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-var">Lc3StreamDecoder</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web/lc3'</span><span class="tok-pun">;</span>
 
-<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-fn">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
-  <span class="tok-prop">sampleRateHz</span><span class="tok-pun">:</span> <span class="tok-num">16000</span><span class="tok-pun">,</span>   <span class="tok-cm">// Even G1 verified 16 kHz mono, 10 ms frames</span>
-  <span class="tok-prop">frameDurationUs</span><span class="tok-pun">:</span> <span class="tok-num">10000</span><span class="tok-pun">,</span>
-  <span class="tok-prop">frameBytes</span><span class="tok-pun">:</span> <span class="tok-num">20</span><span class="tok-pun">,</span>        <span class="tok-cm">// 16 kbps (10 frames per 200 B 0xF1 notification)</span>
-  <span class="tok-prop">notificationBytes</span><span class="tok-pun">:</span> <span class="tok-num">200</span><span class="tok-pun">,</span>
-  <span class="tok-prop">chunkMs</span><span class="tok-pun">:</span> <span class="tok-num">100</span><span class="tok-pun">,</span>          <span class="tok-cm">// coalesce decoded PCM into ~100 ms chunks</span>
-  <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span><span class="tok-pun">,</span>        <span class="tok-cm">// conceal to silence + auto-restart on desync</span>
-<span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
+<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-fn">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
   <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span><span class="tok-pun">,</span> <span class="tok-prop">startMs</span><span class="tok-pun">,</span> <span class="tok-prop">endMs</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">transcriber</span><span class="tok-pun">.</span><span class="tok-fn">feed</span><span class="tok-pun">(</span><span class="tok-prop">data</span><span class="tok-pun">),</span>
   <span class="tok-fn">onLoss</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">reason</span><span class="tok-pun">,</span> <span class="tok-prop">missingNotifications</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">warn</span><span class="tok-pun">(</span><span class="tok-str">'loss:'</span><span class="tok-pun">,</span> <span class="tok-prop">reason</span><span class="tok-pun">),</span>
 <span class="tok-pun">});</span>
@@ -2664,7 +2634,8 @@ Double-tap either temple to clear the display.</textarea>
     import { EvenG1Client } from './demo/sdk/index.js';
     import { decodeG1BmpToRgba, imageToG1Bmp } from './demo/sdk/bmp.js';
     import { createCountdownHeader, isEvenG1DeviceName, paginateLines, wrapLines } from './demo/sdk/protocol.js';
-    import { Lc3Decoder, Lc3StreamDecoder } from './demo/sdk/lc3/index.js';
+    import { Lc3Decoder, Lc3StreamDecoder, resolveLc3Config } from './demo/sdk/lc3/index.js';
+    const DEFAULT_LC3 = resolveLc3Config();
 
     const client = new EvenG1Client();
 
@@ -2798,8 +2769,11 @@ Double-tap either temple to clear the display.</textarea>
     const micHexEl = document.getElementById('g1-mic-hex');
 
     const pcmToggleBtn = document.getElementById('g1-pcm-toggle');
+    const pcmMonitorToggleBtn = document.getElementById('g1-pcm-monitor-toggle');
     const pcmDownloadBtn = document.getElementById('g1-pcm-download');
     const pcmDownloadLc3Btn = document.getElementById('g1-pcm-download-lc3');
+    const pcmWaveformCanvas = document.getElementById('g1-pcm-waveform');
+    const pcmWaveformCtx = pcmWaveformCanvas.getContext('2d');
     const pcmPlayer = document.getElementById('g1-pcm-player');
     const pcmFileInput = document.getElementById('g1-pcm-file-input');
     const pcmPrimeDisplayCheckbox = document.getElementById('g1-pcm-prime-display');
@@ -2813,11 +2787,6 @@ Double-tap either temple to clear the display.</textarea>
     const pcmSecondsEl = document.getElementById('g1-pcm-seconds');
     const pcmLevelEl = document.getElementById('g1-pcm-level');
     const pcmModeSel = document.getElementById('g1-pcm-mode');
-    const pcmChunkMsInput = document.getElementById('g1-pcm-chunk-ms');
-    const pcmSampleRateInput = document.getElementById('g1-pcm-sample-rate');
-    const pcmFrameDtSel = document.getElementById('g1-pcm-frame-dt');
-    const pcmFrameBytesInput = document.getElementById('g1-pcm-frame-bytes');
-    const pcmNotificationBytesInput = document.getElementById('g1-pcm-notification-bytes');
 
     const brightnessRange = document.getElementById('g1-brightness');
     const brightnessVal = document.getElementById('g1-brightness-val');
@@ -2849,6 +2818,11 @@ Double-tap either temple to clear the display.</textarea>
     let pcmPlayerUrl = null;
     let unsubPcmAudioTap = null;
     let pcmDisplayPrimed = false;
+    let pcmAudioCtx = null;
+    let pcmNextPlayTime = 0;
+    let pcmLiveMonitorOn = false;
+    const pcmLiveSources = new Set();
+    let pcmWaveHistory = [];
     let currentTabId = 'tab-text';
     let currentImageSource = drawCanvas;
     let previewPages = [''];
@@ -3532,6 +3506,11 @@ Double-tap either temple to clear the display.</textarea>
     });
 
     window.addEventListener('pagehide', () => {
+      stopLivePcmPlayback(true);
+      if (pcmAudioCtx) {
+        void pcmAudioCtx.close().catch(() => {});
+        pcmAudioCtx = null;
+      }
       if (pcmPlayerUrl) {
         URL.revokeObjectURL(pcmPlayerUrl);
         pcmPlayerUrl = null;
@@ -4043,11 +4022,12 @@ Double-tap either temple to clear the display.</textarea>
           logEvent('pcm stop error', err instanceof Error ? err.message : String(err));
         }
         cleanupPcmTap();
+        stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
         if (capturedPcmSamples > 0) {
-          loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, getPcmConfig().sampleRateHz);
+          loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, DEFAULT_LC3.sampleRateHz);
         }
         logEvent('stopPcmStream', 'Closed decoded PCM stream to open the raw LC3 observer');
       }
@@ -4128,6 +4108,152 @@ Double-tap either temple to clear the display.</textarea>
       }
     }
 
+    const PCM_WAVE_BARS = 96;
+
+    function drawPcmWaveform() {
+      if (!pcmWaveformCtx) return;
+      const w = pcmWaveformCanvas.width;
+      const h = pcmWaveformCanvas.height;
+      const mid = h / 2;
+      pcmWaveformCtx.fillStyle = '#07120d';
+      pcmWaveformCtx.fillRect(0, 0, w, h);
+      pcmWaveformCtx.fillStyle = 'rgba(74, 222, 128, 0.2)';
+      pcmWaveformCtx.fillRect(0, Math.floor(mid), w, 1);
+
+      if (!pcmWaveHistory.length) return;
+      const step = w / PCM_WAVE_BARS;
+      const barW = Math.max(2, step - 1.5);
+      pcmWaveformCtx.fillStyle = '#4ade80';
+      const startX = (PCM_WAVE_BARS - pcmWaveHistory.length) * step;
+      for (let i = 0; i < pcmWaveHistory.length; i += 1) {
+        const amp = Math.pow(Math.min(1, pcmWaveHistory[i]), 0.65);
+        const barH = Math.max(2, amp * (h - 8));
+        pcmWaveformCtx.fillRect(startX + i * step, mid - barH / 2, barW, barH);
+      }
+    }
+
+    function resetPcmWaveform() {
+      pcmWaveHistory = [];
+      drawPcmWaveform();
+    }
+
+    function pushPcmWaveform(samples) {
+      if (!samples.length) return;
+      const sliceSize = 800; // 50 ms per bar at 16 kHz (2 bars per 100 ms chunk)
+      for (let start = 0; start < samples.length; start += sliceSize) {
+        const end = Math.min(samples.length, start + sliceSize);
+        let peak = 0;
+        for (let i = start; i < end; i += 1) {
+          const av = Math.abs(samples[i]);
+          if (av > peak) peak = av;
+        }
+        pcmWaveHistory.push(peak);
+        if (pcmWaveHistory.length > PCM_WAVE_BARS) pcmWaveHistory.shift();
+      }
+      drawPcmWaveform();
+    }
+
+    function renderStaticPcmWaveform(chunks, totalSamples) {
+      pcmWaveHistory = [];
+      if (totalSamples <= 0) {
+        drawPcmWaveform();
+        return;
+      }
+      const bucketSize = Math.max(1, Math.ceil(totalSamples / PCM_WAVE_BARS));
+      let count = 0;
+      let peak = 0;
+      for (const chunk of chunks) {
+        for (let i = 0; i < chunk.length; i += 1) {
+          const av = Math.abs(chunk[i]);
+          if (av > peak) peak = av;
+          count += 1;
+          if (count >= bucketSize) {
+            pcmWaveHistory.push(peak);
+            peak = 0;
+            count = 0;
+          }
+        }
+      }
+      if (count > 0) pcmWaveHistory.push(peak);
+      if (pcmWaveHistory.length > PCM_WAVE_BARS) {
+        pcmWaveHistory = pcmWaveHistory.slice(-PCM_WAVE_BARS);
+      }
+      drawPcmWaveform();
+    }
+
+    function stopLivePcmPlayback(disableToggle = false) {
+      for (const src of pcmLiveSources) {
+        try {
+          src.stop();
+          src.disconnect();
+        } catch {
+          // Source may already have ended.
+        }
+      }
+      pcmLiveSources.clear();
+      pcmNextPlayTime = 0;
+      if (disableToggle) {
+        pcmLiveMonitorOn = false;
+        pcmMonitorToggleBtn.textContent = 'Live Playback: Off';
+        pcmMonitorToggleBtn.setAttribute('aria-pressed', 'false');
+      }
+    }
+
+    function scheduleLivePcmChunk(samples) {
+      if (!pcmLiveMonitorOn || !pcmAudioCtx || pcmAudioCtx.state !== 'running') return;
+      if (!(samples instanceof Float32Array) || !samples.length) return;
+      const buf = pcmAudioCtx.createBuffer(1, samples.length, DEFAULT_LC3.sampleRateHz);
+      buf.copyToChannel(samples, 0);
+      const src = pcmAudioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(pcmAudioCtx.destination);
+      const now = pcmAudioCtx.currentTime;
+      if (pcmNextPlayTime < now + 0.02 || pcmNextPlayTime > now + 0.5) {
+        pcmNextPlayTime = now + 0.12;
+      }
+      src.start(pcmNextPlayTime);
+      pcmNextPlayTime += buf.duration;
+      pcmLiveSources.add(src);
+      src.addEventListener('ended', () => {
+        pcmLiveSources.delete(src);
+        try {
+          src.disconnect();
+        } catch {
+          // Ignore disconnect errors on ended source.
+        }
+      });
+    }
+
+    pcmMonitorToggleBtn.addEventListener('click', async () => {
+      if (pcmLiveMonitorOn) {
+        stopLivePcmPlayback(true);
+        logEvent('pcm live playback', 'Muted real-time PCM monitor');
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        logEvent('pcm live playback', 'Web Audio API is unavailable in this browser');
+        return;
+      }
+      try {
+        if (!pcmAudioCtx) {
+          try {
+            pcmAudioCtx = new AudioCtx({ sampleRate: DEFAULT_LC3.sampleRateHz });
+          } catch {
+            pcmAudioCtx = new AudioCtx();
+          }
+        }
+        await pcmAudioCtx.resume();
+        pcmNextPlayTime = 0;
+        pcmLiveMonitorOn = true;
+        pcmMonitorToggleBtn.textContent = 'Live Playback: On';
+        pcmMonitorToggleBtn.setAttribute('aria-pressed', 'true');
+        logEvent('pcm live playback', `Streaming decoded PCM chunks at ${DEFAULT_LC3.sampleRateHz} Hz`);
+      } catch (err) {
+        logEvent('pcm live playback error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
     async function clearPrimedPcmDisplay() {
       if (!pcmDisplayPrimed) return;
       pcmDisplayPrimed = false;
@@ -4187,6 +4313,8 @@ Double-tap either temple to clear the display.</textarea>
     function loadPcmPlayer(chunks, totalSamples, sampleRateHz) {
       if (!chunks.length || totalSamples <= 0) return;
       clearPcmPlayer();
+      resetPcmWaveform();
+      pcmNextPlayTime = 0;
       const { blob } = buildWavBlob(chunks, totalSamples, sampleRateHz);
       pcmPlayerUrl = URL.createObjectURL(blob);
       pcmPlayer.src = pcmPlayerUrl;
@@ -4217,17 +4345,11 @@ Double-tap either temple to clear the display.</textarea>
       if (activePcm.degraded) flags.push('degraded');
       if (activePcm.misaligned) flags.push('misaligned');
       pcmFlagsEl.textContent = flags.length ? flags.join(' + ') : '—';
-      pcmSecondsEl.textContent = `${(capturedPcmSamples / getPcmConfig().sampleRateHz).toFixed(1)}s`;
+      pcmSecondsEl.textContent = `${(capturedPcmSamples / DEFAULT_LC3.sampleRateHz).toFixed(1)}s`;
     }
 
     function getPcmConfig() {
-      const notificationBytes = Number(pcmNotificationBytesInput.value) || 0;
       return {
-        sampleRateHz: Number(pcmSampleRateInput.value) || 16000,
-        frameDurationUs: Number(pcmFrameDtSel.value) || 10000,
-        frameBytes: Number(pcmFrameBytesInput.value) || 20,
-        notificationBytes: notificationBytes > 0 ? notificationBytes : null,
-        chunkMs: Math.max(0, Number(pcmChunkMsInput.value) || 0),
         mode: pcmModeSel.value === 'assist' ? 'assist' : 'raw',
       };
     }
@@ -4245,15 +4367,15 @@ Double-tap either temple to clear the display.</textarea>
           logEvent('pcm stop error', err instanceof Error ? err.message : String(err));
         }
         cleanupPcmTap();
+        stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
-        const { sampleRateHz } = getPcmConfig();
         if (capturedPcmSamples > 0) {
-          loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, sampleRateHz);
+          loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, DEFAULT_LC3.sampleRateHz);
           logEvent(
             'stopPcmStream',
-            `Closed decoded PCM stream (${(capturedPcmSamples / sampleRateHz).toFixed(1)}s ready to play)`,
+            `Closed decoded PCM stream (${(capturedPcmSamples / DEFAULT_LC3.sampleRateHz).toFixed(1)}s ready to play)`,
           );
         } else {
           logEvent('stopPcmStream', 'Closed decoded PCM stream');
@@ -4283,6 +4405,8 @@ Double-tap either temple to clear the display.</textarea>
       capturedPcmRawFrames = [];
       pcmPacketSizes = new Set();
       clearPcmPlayer();
+      resetPcmWaveform();
+      pcmNextPlayTime = 0;
       pcmDownloadBtn.disabled = true;
       pcmDownloadLc3Btn.disabled = true;
       pcmPacketSizeEl.textContent = '—';
@@ -4318,6 +4442,8 @@ Double-tap either temple to clear the display.</textarea>
           onPcm: (chunk) => {
             capturedPcmChunks.push(chunk.data);
             capturedPcmSamples += chunk.data.length;
+            pushPcmWaveform(chunk.data);
+            scheduleLivePcmChunk(chunk.data);
             let sumSq = 0;
             for (let i = 0; i < chunk.data.length; i += 1) sumSq += chunk.data[i] * chunk.data[i];
             pcmLevelEl.textContent = pcmDbfs(Math.sqrt(sumSq / Math.max(1, chunk.data.length)));
@@ -4332,6 +4458,7 @@ Double-tap either temple to clear the display.</textarea>
             updatePcmUI(streamActive);
             if (!streamActive && !activePcm?.isActive) {
               cleanupPcmTap();
+              stopLivePcmPlayback(false);
               activePcm = null;
               void clearPrimedPcmDisplay();
               updatePcmUI(false);
@@ -4348,6 +4475,7 @@ Double-tap either temple to clear the display.</textarea>
         logEvent('startPcmStream', `Decoding LC3 → PCM (${config.mode} mode) from ${activePcm.side} arm`);
       } catch (err) {
         cleanupPcmTap();
+        stopLivePcmPlayback(false);
         activePcm = null;
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
@@ -4357,8 +4485,7 @@ Double-tap either temple to clear the display.</textarea>
 
     pcmDownloadBtn.addEventListener('click', () => {
       if (!capturedPcmChunks.length) return;
-      const { sampleRateHz } = getPcmConfig();
-      const { blob, dataBytes } = buildWavBlob(capturedPcmChunks, capturedPcmSamples, sampleRateHz);
+      const { blob, dataBytes } = buildWavBlob(capturedPcmChunks, capturedPcmSamples, DEFAULT_LC3.sampleRateHz);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -4397,12 +4524,13 @@ Double-tap either temple to clear the display.</textarea>
       }
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const config = getPcmConfig();
-        const frameCount = Math.floor(bytes.length / config.frameBytes);
+        const frameBytes = DEFAULT_LC3.frameBytes;
+        const sampleRateHz = DEFAULT_LC3.sampleRateHz;
+        const frameCount = Math.floor(bytes.length / frameBytes);
         if (frameCount === 0) {
-          throw new Error(`File (${bytes.length} B) is smaller than one ${config.frameBytes} B frame`);
+          throw new Error(`File (${bytes.length} B) is smaller than one ${frameBytes} B frame`);
         }
-        const decoder = new Lc3Decoder(config);
+        const decoder = new Lc3Decoder(DEFAULT_LC3);
         await decoder.ready;
 
         const chunks = [];
@@ -4412,7 +4540,7 @@ Double-tap either temple to clear the display.</textarea>
         let energy = 0;
 
         for (let f = 0; f < frameCount; f += 1) {
-          const slice = bytes.subarray(f * config.frameBytes, (f + 1) * config.frameBytes);
+          const slice = bytes.subarray(f * frameBytes, (f + 1) * frameBytes);
           const { status, samples } = await decoder.decode(slice);
           if (status === 1) plcFrames += 1;
           else if (status < 0) badFrames += 1;
@@ -4425,7 +4553,7 @@ Double-tap either temple to clear the display.</textarea>
 
         const rms = Math.sqrt(energy / Math.max(1, totalSamples));
         const dbfs = pcmDbfs(rms);
-        const seconds = totalSamples / config.sampleRateHz;
+        const seconds = totalSamples / sampleRateHz;
 
         capturedPcmChunks = chunks;
         capturedPcmSamples = totalSamples;
@@ -4441,7 +4569,8 @@ Double-tap either temple to clear the display.</textarea>
         pcmLevelEl.textContent = dbfs;
         pcmDownloadBtn.disabled = false;
         pcmDownloadLc3Btn.disabled = false;
-        loadPcmPlayer(chunks, totalSamples, config.sampleRateHz);
+        renderStaticPcmWaveform(chunks, totalSamples);
+        loadPcmPlayer(chunks, totalSamples, sampleRateHz);
         logEvent(
           'pcm file decode',
           `${file.name}: decoded ${frameCount} frames (${plcFrames} PLC, ${badFrames} bad), ${seconds.toFixed(1)}s @ ${dbfs}`,
@@ -4454,6 +4583,7 @@ Double-tap either temple to clear the display.</textarea>
     });
 
     drawFlowchartPreset();
+    resetPcmWaveform();
     updateBrowserSupportBanner();
     updateConnectionUI(client.connectionState);
     updateModeFieldsets();
