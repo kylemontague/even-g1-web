@@ -189,8 +189,9 @@ await mic.stop();
 // Decoded PCM from the mic stream (vendored liblc3 WASM, no dependencies)
 import { Lc3StreamDecoder } from 'even-g1-web/lc3';
 
-// Note: if the glasses sit idle on the dashboard, open a 0x4E text screen
-// first so firmware wakes the mic gain path instead of sending near-silence.
+// Note: if the glasses sit idle on the dashboard, clear and open a 0x4E
+// text screen first so firmware wakes the mic gain path instead of silence.
+await g1.clearScreen();
 await g1.showStaticText('Listening...', { mode: 'streaming' });
 
 const pcmStream = new Lc3StreamDecoder(g1, {
@@ -206,6 +207,7 @@ const pcm = await pcmStream.start({
 });
 // pcm.frameCount / pcm.concealedFrames / pcm.lostNotifications / pcm.degraded
 await pcm.stop();
+await g1.clearScreen();
 ```
 
 The decoder byte-queues the raw `0xF1` payloads and only ever slices at LC3 frame boundaries (each 200-byte `0xF1` BLE notification carries 10 consecutive 20-byte LC3 frames = 100 ms of audio, and any mismatched chunk size is also supported without boundary clicks). Lost notifications are concealed with liblc3 packet-loss concealment and, when the notification size is fixed, frame alignment is preserved or restored arithmetically. If the notification size is unknown (`notificationBytes: null`), a loss marks the stream `degraded` until the mic restarts.

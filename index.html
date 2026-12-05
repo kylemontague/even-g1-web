@@ -1294,7 +1294,7 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="eyebrow">v0.2.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
+          <span class="eyebrow">v0.3.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
           <h1 id="main-content" tabindex="-1">Control Even Realities G1 glasses directly from the browser.</h1>
           <p class="hero-lead">
             A minimal, hardened TypeScript SDK for dual-arm Nordic UART Service (NUS) communication,
@@ -2848,6 +2848,7 @@ Double-tap either temple to clear the display.</textarea>
     let pcmPacketSizes = new Set();
     let pcmPlayerUrl = null;
     let unsubPcmAudioTap = null;
+    let pcmDisplayPrimed = false;
     let currentTabId = 'tab-text';
     let currentImageSource = drawCanvas;
     let previewPages = [''];
@@ -4043,6 +4044,7 @@ Double-tap either temple to clear the display.</textarea>
         }
         cleanupPcmTap();
         activePcm = null;
+        await clearPrimedPcmDisplay();
         updatePcmUI(false);
         if (capturedPcmSamples > 0) {
           loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, getPcmConfig().sampleRateHz);
@@ -4123,6 +4125,18 @@ Double-tap either temple to clear the display.</textarea>
       if (unsubPcmAudioTap) {
         unsubPcmAudioTap();
         unsubPcmAudioTap = null;
+      }
+    }
+
+    async function clearPrimedPcmDisplay() {
+      if (!pcmDisplayPrimed) return;
+      pcmDisplayPrimed = false;
+      if (client.connectionState.status === 'disconnected') return;
+      try {
+        await client.clearScreen();
+        logEvent('pcm clear', 'Cleared primed display (0x18)');
+      } catch (err) {
+        logEvent('pcm clear warning', err instanceof Error ? err.message : String(err));
       }
     }
 
@@ -4232,6 +4246,7 @@ Double-tap either temple to clear the display.</textarea>
         }
         cleanupPcmTap();
         activePcm = null;
+        await clearPrimedPcmDisplay();
         updatePcmUI(false);
         const { sampleRateHz } = getPcmConfig();
         if (capturedPcmSamples > 0) {
@@ -4279,10 +4294,13 @@ Double-tap either temple to clear the display.</textarea>
       pcmSecondsEl.textContent = '0.0s';
       pcmLevelEl.textContent = '—';
 
+      pcmDisplayPrimed = false;
       if (pcmPrimeDisplayCheckbox.checked) {
         try {
+          await client.clearScreen();
           await client.showStaticText('Listening...', { mode: 'streaming' });
-          logEvent('pcm prime', 'Opened streaming text screen (0x4E) before starting mic');
+          pcmDisplayPrimed = true;
+          logEvent('pcm prime', 'Cleared lenses (0x18) and opened "Listening..." screen (0x4E)');
         } catch (err) {
           logEvent('pcm prime warning', err instanceof Error ? err.message : String(err));
         }
@@ -4315,6 +4333,7 @@ Double-tap either temple to clear the display.</textarea>
             if (!streamActive && !activePcm?.isActive) {
               cleanupPcmTap();
               activePcm = null;
+              void clearPrimedPcmDisplay();
               updatePcmUI(false);
               return;
             }
@@ -4330,6 +4349,7 @@ Double-tap either temple to clear the display.</textarea>
       } catch (err) {
         cleanupPcmTap();
         activePcm = null;
+        await clearPrimedPcmDisplay();
         updatePcmUI(false);
         logEvent('startPcmStream error', err instanceof Error ? err.message : String(err));
       }

@@ -7,17 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 - `showScrollingText({ headerLine })`: fixed header line rendered above the sliding teleprompter window (string, or function re-evaluated per tick with an optional `tickMs` cadence the scroller honours).
 - `createCountdownHeader({ target | totalMs, secondsBelowMs?, finishedText? })`: countdown header renderer — whole minutes (`10min`) once per minute, switching to `M:SS` per-second below the threshold (default 3 minutes); computed from the wall clock so it stays accurate under BLE latency.
 - LC3-to-PCM decoding for the microphone stream (`even-g1-web/lc3`): `Lc3StreamDecoder` wraps `startMicrophone()` and emits streaming/coalesced float32 (or int16) PCM chunks while the LC3 stream is active. Backed by a vendored liblc3 (Apache-2.0) freestanding WASM module (~125 KB, embedded as base64 — still zero npm dependencies).
-- Frame-boundary reassembly: raw `0xF1` payloads are byte-queued and sliced only at LC3 frame boundaries (200-byte frames straddle 190-byte BLE notifications; chunk-boundary slicing caused clicks).
-- Packet-loss handling: notification `seq` gaps trigger liblc3 packet-loss concealment (PLC) and deterministic arithmetic re-synchronisation from the constant notification size (`notificationBytes`, default 190). Unknown notification sizes mark the stream `degraded` instead.
-- All codec parameters are tunable config (`sampleRateHz`, `frameDurationUs`, `frameBytes`, `pcmFormat`, `chunkMs`, `maxPlcFrames`, `notificationBytes`) with defaults matching the currently reverse-engineered G1 stream (16 kHz, 10 ms, 200-byte frames).
+- Frame-boundary reassembly: raw `0xF1` payloads are byte-queued and sliced only at LC3 frame boundaries (`10 × 20`-byte LC3 frames per `200`-byte `0xF1` BLE notification = `100 ms`), avoiding boundary clicks even on non-aligned packet sizes.
+- Packet-loss handling: notification `seq` gaps trigger liblc3 packet-loss concealment (PLC) and deterministic arithmetic re-synchronisation from the constant notification size (`notificationBytes`, default `200`). Unknown notification sizes (`null`) mark the stream `degraded` instead.
+- All codec parameters are tunable config (`sampleRateHz`, `frameDurationUs`, `frameBytes`, `pcmFormat`, `chunkMs`, `maxPlcFrames`, `notificationBytes`) with defaults matching the verified Even G1 stream (`16 kHz` mono, `10 ms` / `160` samples, `20`-byte frames @ 16 kbps, `200`-byte notifications).
 - Low-level stateful `Lc3Decoder` (float32 decode + `conceal()` PLC) and `Lc3Encoder` (int16 encode, used for round-trip tests), plus `scripts/build-lc3-wasm.sh` to regenerate the vendored WASM from a pinned google/liblc3 checkout.
 - Error-handling modes: `mode: 'raw'` (default — decode through an unrecoverable desync and flag it) or `mode: 'assist'` (stop decoding misaligned data, conceal to silence, and optionally auto-restart the mic stream with `restartOnDesync`, `restartCooldownMs`, and `maxRestarts` guards). `Lc3LossInfo` gains `reason: 'lost' | 'desync'`; the controller exposes `misaligned` and `restarts`.
-- `scripts/analyze-lc3-capture.mjs` probe that brute-forces sample rate / frame duration / start offset against a raw `.lc3` capture, scores decodes, flags ambiguous candidates, and exports WAV files for listening.
-- Playground "Mic PCM" tab: live LC3→PCM decoding with tunable codec parameters, raw/assist mode toggle, decode stats (frames, concealment, losses, restarts), a live level meter, and `.wav` export.
+- `scripts/analyze-lc3-capture.mjs` offline probe across `[20, 40, 60, 80, 100, 200]`-byte frames, sample rates, and frame durations, writing candidate WAV files for listening (`--scan-offsets` supported for arbitrary byte offsets).
+- Playground "Mic PCM" tab: live LC3→PCM decoding with verified defaults, raw/assist mode toggle, decode stats (observed packet size, frames, concealment, losses, restarts, dBFS level), inline `<audio>` playback on stop, `.wav` and raw `.lc3` exports, local `.lc3` capture file decoding, and automatic lens clear (`0x18`) before `"Listening..."` (`0x4E`) display priming and upon stopping the mic.
+- Exported `DEFAULT_BMP_PADDING` (`12`) and `DEFAULT_BMP_OFFSET_Y` (`12`) constants from `even-g1-web` and `even-g1-web/bmp`.
+
+### Changed
+- `imageToG1Bmp()` and `showBitmap()` (as well as the playground image sliders) now default to a `12 px` safe inset margin (`padding: 12`) and `12 px` vertical offset (`offsetY: 12`) to prevent waveguide edge clipping; pass `{ padding: 0, offsetY: 0 }` for full-bleed output.
+
+### Fixed
+- `Lc3StreamDecoder`: raised `ByteQueue` capacity cap so incoming `200`-byte BLE notifications are never truncated when using `20`-byte frames, fixed `controller.stop()` to flush trailing sub-chunk PCM before clearing observers, and eliminated an `'assist'`-mode restart race where `expectedSeq` could be overwritten after `stop()`.
 
 ## [0.2.0] - 2026-12-04
 
