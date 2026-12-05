@@ -230,7 +230,51 @@ const pcm = await new Lc3StreamDecoder(g1, {
 
 All codec parameters are configuration, not constants: the defaults reflect the verified Even G1 stream (`16 kHz` mono, `10 ms` / `160` samples, `20` bytes/frame = 16 kbps, `200`-byte `0xF1` notifications = `10` frames / `100 ms` per packet). `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
 
-In Chromium 135+ / 139+, you can also pipe those live `onPcm` `Float32Array` chunks into a `MediaStreamAudioDestinationNode` and pass its live audio track directly to `SpeechRecognition.start(audioTrack)` (preferring `processLocally = true` when available) for zero-server live dictation straight from the glasses microphone.
+#### Recipe: Live Speech-to-Text Transcription (Web Speech API)
+
+In Chromium 135+ / 139+, pipe decoded `onPcm` `Float32Array` chunks into a `MediaStreamAudioDestinationNode` and pass its live audio track directly to `SpeechRecognition.start(audioTrack)` (preferring `processLocally = true` when an on-device language pack is installed) for real-time dictation straight from the glasses microphone:
+
+```ts
+import { Lc3StreamDecoder } from 'even-g1-web/lc3';
+
+const ctx = new AudioContext({ sampleRate: 16000 });
+await ctx.resume();
+const dest = ctx.createMediaStreamDestination();
+const keepalive = ctx.createConstantSource();
+keepalive.offset.value = 0;
+keepalive.connect(dest);
+keepalive.start();
+
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const rec = new SpeechRec();
+rec.continuous = true;
+rec.interimResults = true;
+rec.lang = 'en-US';
+if ((await SpeechRec.available?.({ langs: ['en-US'], processLocally: true })) === 'available') {
+  rec.processLocally = true;
+}
+
+rec.onresult = (e) => console.log(Array.from(e.results).map((r) => r[0].transcript).join(' '));
+
+await g1.clearScreen();
+await g1.showStaticText('Listening...', { mode: 'streaming' });
+
+let nextTime = 0;
+const pcm = await new Lc3StreamDecoder(g1, { mode: 'assist' }).start({
+  onPcm: ({ data }) => {
+    const buf = ctx.createBuffer(1, data.length, 16000);
+    buf.copyToChannel(data, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(dest);
+    const now = ctx.currentTime;
+    if (nextTime < now + 0.02) nextTime = now + 0.1;
+    src.start(nextTime);
+    nextTime += buf.duration;
+  },
+});
+rec.start(dest.stream.getAudioTracks()[0]);
+```
 
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 

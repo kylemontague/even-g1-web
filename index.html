@@ -1933,32 +1933,6 @@ Double-tap either temple to clear the display.</textarea>
                       <label for="g1-pcm-file-input">Decode a local .lc3 capture (16 kHz / 10 ms / 20 B)</label>
                       <input type="file" id="g1-pcm-file-input" name="pcmFileInput" accept=".lc3,.bin,application/octet-stream">
                     </div>
-
-                    <hr class="form-divider">
-
-                    <div class="copyable">
-                      <span class="copy">
-                        <button type="button" class="copy-button" command="--copy" commandfor="code-pcm" aria-label="Copy PCM decoder code">
-                          <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                          <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                        </button>
-                        <span class="tip" role="status"></span>
-                      </span>
-                      <pre tabindex="0"><code id="code-pcm"><span class="tok-cm">// Decode G1 mic LC3 → real-time PCM and pipe into Chrome's Web Speech API</span>
-<span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-var">Lc3StreamDecoder</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web/lc3'</span><span class="tok-pun">;</span>
-
-<span class="tok-kw">const</span> <span class="tok-var">ctx</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-fn">AudioContext</span><span class="tok-pun">({</span> <span class="tok-prop">sampleRate</span><span class="tok-pun">:</span> <span class="tok-num">16000</span> <span class="tok-pun">});</span>
-<span class="tok-kw">const</span> <span class="tok-var">dest</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createMediaStreamDestination</span><span class="tok-pun">();</span>
-<span class="tok-kw">const</span> <span class="tok-var">recognition</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-fn">SpeechRecognition</span><span class="tok-pun">();</span>
-<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-prop">continuous</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
-<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-prop">interimResults</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
-<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">onresult</span> <span class="tok-pun">=</span> <span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">);</span>
-
-<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-fn">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
-  <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-fn">scheduleOnMediaStreamDest</span><span class="tok-pun">(</span><span class="tok-var">ctx</span><span class="tok-pun">,</span> <span class="tok-var">dest</span><span class="tok-pun">,</span> <span class="tok-var">data</span><span class="tok-pun">),</span>
-<span class="tok-pun">});</span>
-<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">start</span><span class="tok-pun">(</span><span class="tok-var">dest</span><span class="tok-pun">.</span><span class="tok-prop">stream</span><span class="tok-pun">.</span><span class="tok-fn">getAudioTracks</span><span class="tok-pun">()[</span><span class="tok-num">0</span><span class="tok-pun">]);</span>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -2056,7 +2030,7 @@ Double-tap either temple to clear the display.</textarea>
     <section id="quickstart" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Quick Start &amp; Usage</h2>
+          <h2>Quick Start, Usage &amp; Recipes</h2>
           <p>Install from the <a href="https://github.com/kylemontague/even-g1-web/releases/latest" rel="noopener noreferrer">latest release</a> or drop <code>src/</code> into any TypeScript project with <code>@types/web-bluetooth</code>.</p>
         </div>
 
@@ -2221,6 +2195,108 @@ Double-tap either temple to clear the display.</textarea>
 <span class="tok-kw">await</span> <span class="tok-var">mic</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span></code></pre>
             </div>
           </div>
+
+          <div class="example-block">
+            <h3>6. Decode Live Microphone LC3 &rarr; PCM Audio (<code>even-g1-web/lc3</code>)</h3>
+            <p class="field-hint">Uses the vendored zero-dependency liblc3 WASM decoder with verified G1 defaults (<code>16 kHz</code> mono, <code>10 ms</code> frames, <code>20 B</code> @ 16 kbps, <code>200 B</code> packets, <code>100 ms</code> chunks).</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-pcm" aria-label="Copy PCM decoder code">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-pcm"><span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-cls">Lc3StreamDecoder</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web/lc3'</span><span class="tok-pun">;</span>
+
+<span class="tok-cm">// Wake the mic gain path when glasses sit idle on the dashboard</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">clearScreen</span><span class="tok-pun">();</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showStaticText</span><span class="tok-pun">(</span><span class="tok-str">'Listening...'</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'streaming'</span> <span class="tok-pun">});</span>
+
+<span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-cls">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
+  <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span><span class="tok-pun">,</span> <span class="tok-prop">startMs</span><span class="tok-pun">,</span> <span class="tok-prop">endMs</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`PCM </span><span class="tok-pun">${</span><span class="tok-prop">data</span><span class="tok-pun">.</span><span class="tok-prop">length</span><span class="tok-pun">}</span><span class="tok-str"> samples [</span><span class="tok-pun">${</span><span class="tok-prop">startMs</span><span class="tok-pun">}</span><span class="tok-str">..</span><span class="tok-pun">${</span><span class="tok-prop">endMs</span><span class="tok-pun">}</span><span class="tok-str">ms]`</span><span class="tok-pun">),</span>
+  <span class="tok-fn">onLoss</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">reason</span><span class="tok-pun">,</span> <span class="tok-prop">missingNotifications</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">warn</span><span class="tok-pun">(</span><span class="tok-str">'loss:'</span><span class="tok-pun">,</span> <span class="tok-prop">reason</span><span class="tok-pun">,</span> <span class="tok-prop">missingNotifications</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-cm">// Later: stop microphone capture, flush trailing samples, and clear lenses</span>
+<span class="tok-kw">await</span> <span class="tok-var">pcm</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span>
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">clearScreen</span><span class="tok-pun">();</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>7. Recipe: Live Speech-to-Text Transcription (Web Speech API)</h3>
+            <p class="field-hint">Routes real-time <code>onPcm</code> chunks into Chromium 135+&rsquo;s track-based <code>SpeechRecognition.start(audioTrack)</code> (using on-device <code>processLocally</code> in Chrome 139+ when installed) so speech streams straight into text while speaking.</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-stt" aria-label="Copy live transcription recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-stt"><span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-cls">Lc3StreamDecoder</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web/lc3'</span><span class="tok-pun">;</span>
+
+<span class="tok-kw">async function</span> <span class="tok-fn">startLiveTranscription</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-var">outputEl</span><span class="tok-pun">,</span> <span class="tok-var">lang</span> <span class="tok-pun">=</span> <span class="tok-str">'en-US'</span><span class="tok-pun">)</span> <span class="tok-pun">{</span>
+  <span class="tok-cm">// 1. Pipe decoded 16 kHz PCM into a live Web Audio MediaStreamTrack</span>
+  <span class="tok-kw">const</span> <span class="tok-var">ctx</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-cls">AudioContext</span><span class="tok-pun">({</span> <span class="tok-prop">sampleRate</span><span class="tok-pun">:</span> <span class="tok-num">16000</span> <span class="tok-pun">});</span>
+  <span class="tok-kw">await</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">resume</span><span class="tok-pun">();</span>
+  <span class="tok-kw">const</span> <span class="tok-var">dest</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createMediaStreamDestination</span><span class="tok-pun">();</span>
+  <span class="tok-kw">const</span> <span class="tok-var">keepalive</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createConstantSource</span><span class="tok-pun">();</span>
+  <span class="tok-var">keepalive</span><span class="tok-pun">.</span><span class="tok-prop">offset</span><span class="tok-pun">.</span><span class="tok-prop">value</span> <span class="tok-pun">=</span> <span class="tok-num">0</span><span class="tok-pun">;</span>
+  <span class="tok-var">keepalive</span><span class="tok-pun">.</span><span class="tok-fn">connect</span><span class="tok-pun">(</span><span class="tok-var">dest</span><span class="tok-pun">);</span>
+  <span class="tok-var">keepalive</span><span class="tok-pun">.</span><span class="tok-fn">start</span><span class="tok-pun">();</span>
+
+  <span class="tok-cm">// 2. Check / install on-device speech pack when supported (Chrome 139+)</span>
+  <span class="tok-kw">const</span> <span class="tok-cls">SpeechRec</span> <span class="tok-pun">=</span> <span class="tok-var">window</span><span class="tok-pun">.</span><span class="tok-cls">SpeechRecognition</span> <span class="tok-pun">||</span> <span class="tok-var">window</span><span class="tok-pun">.</span><span class="tok-cls">webkitSpeechRecognition</span><span class="tok-pun">;</span>
+  <span class="tok-kw">const</span> <span class="tok-var">rec</span> <span class="tok-pun">=</span> <span class="tok-kw">new</span> <span class="tok-cls">SpeechRec</span><span class="tok-pun">();</span>
+  <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-prop">continuous</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
+  <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-prop">interimResults</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
+  <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-prop">lang</span> <span class="tok-pun">=</span> <span class="tok-var">lang</span><span class="tok-pun">;</span>
+  <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-kw">await</span> <span class="tok-cls">SpeechRec</span><span class="tok-pun">.</span><span class="tok-fn">available</span><span class="tok-pun">?.({</span> <span class="tok-prop">langs</span><span class="tok-pun">:</span> <span class="tok-pun">[</span><span class="tok-var">lang</span><span class="tok-pun">],</span> <span class="tok-prop">processLocally</span><span class="tok-pun">:</span> <span class="tok-kw">true</span> <span class="tok-pun">})</span> <span class="tok-pun">===</span> <span class="tok-str">'available'</span><span class="tok-pun">)</span> <span class="tok-pun">{</span>
+    <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-prop">processLocally</span> <span class="tok-pun">=</span> <span class="tok-kw">true</span><span class="tok-pun">;</span>
+  <span class="tok-pun">}</span>
+
+  <span class="tok-kw">let</span> <span class="tok-var">finalText</span> <span class="tok-pun">=</span> <span class="tok-str">''</span><span class="tok-pun">;</span>
+  <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-fn">onresult</span> <span class="tok-pun">=</span> <span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+    <span class="tok-kw">let</span> <span class="tok-var">interim</span> <span class="tok-pun">=</span> <span class="tok-str">''</span><span class="tok-pun">;</span>
+    <span class="tok-kw">for</span> <span class="tok-pun">(</span><span class="tok-kw">let</span> <span class="tok-var">i</span> <span class="tok-pun">=</span> <span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">resultIndex</span><span class="tok-pun">;</span> <span class="tok-var">i</span> <span class="tok-pun">&lt;</span> <span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">.</span><span class="tok-prop">length</span><span class="tok-pun">;</span> <span class="tok-var">i</span><span class="tok-pun">++)</span> <span class="tok-pun">{</span>
+      <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">[</span><span class="tok-var">i</span><span class="tok-pun">].</span><span class="tok-prop">isFinal</span><span class="tok-pun">)</span> <span class="tok-var">finalText</span> <span class="tok-pun">+=</span> <span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">[</span><span class="tok-var">i</span><span class="tok-pun">][</span><span class="tok-num">0</span><span class="tok-pun">].</span><span class="tok-prop">transcript</span> <span class="tok-pun">+</span> <span class="tok-str">' '</span><span class="tok-pun">;</span>
+      <span class="tok-kw">else</span> <span class="tok-var">interim</span> <span class="tok-pun">+=</span> <span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">[</span><span class="tok-var">i</span><span class="tok-pun">][</span><span class="tok-num">0</span><span class="tok-pun">].</span><span class="tok-prop">transcript</span><span class="tok-pun">;</span>
+    <span class="tok-pun">}</span>
+    <span class="tok-var">outputEl</span><span class="tok-pun">.</span><span class="tok-prop">textContent</span> <span class="tok-pun">=</span> <span class="tok-var">finalText</span> <span class="tok-pun">+</span> <span class="tok-var">interim</span><span class="tok-pun">;</span>
+  <span class="tok-pun">};</span>
+
+  <span class="tok-cm">// 3. Schedule decoded PCM chunks into the track &amp; start recognition</span>
+  <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">clearScreen</span><span class="tok-pun">();</span>
+  <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showStaticText</span><span class="tok-pun">(</span><span class="tok-str">'Listening...'</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'streaming'</span> <span class="tok-pun">});</span>
+
+  <span class="tok-kw">let</span> <span class="tok-var">nextTime</span> <span class="tok-pun">=</span> <span class="tok-num">0</span><span class="tok-pun">;</span>
+  <span class="tok-kw">const</span> <span class="tok-var">pcm</span> <span class="tok-pun">=</span> <span class="tok-kw">await new</span> <span class="tok-cls">Lc3StreamDecoder</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'assist'</span> <span class="tok-pun">}).</span><span class="tok-fn">start</span><span class="tok-pun">({</span>
+    <span class="tok-fn">onPcm</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">data</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+      <span class="tok-kw">const</span> <span class="tok-var">buf</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createBuffer</span><span class="tok-pun">(</span><span class="tok-num">1</span><span class="tok-pun">,</span> <span class="tok-var">data</span><span class="tok-pun">.</span><span class="tok-prop">length</span><span class="tok-pun">,</span> <span class="tok-num">16000</span><span class="tok-pun">);</span>
+      <span class="tok-var">buf</span><span class="tok-pun">.</span><span class="tok-fn">copyToChannel</span><span class="tok-pun">(</span><span class="tok-var">data</span><span class="tok-pun">,</span> <span class="tok-num">0</span><span class="tok-pun">);</span>
+      <span class="tok-kw">const</span> <span class="tok-var">src</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">createBufferSource</span><span class="tok-pun">();</span>
+      <span class="tok-var">src</span><span class="tok-pun">.</span><span class="tok-prop">buffer</span> <span class="tok-pun">=</span> <span class="tok-var">buf</span><span class="tok-pun">;</span>
+      <span class="tok-var">src</span><span class="tok-pun">.</span><span class="tok-fn">connect</span><span class="tok-pun">(</span><span class="tok-var">dest</span><span class="tok-pun">);</span>
+      <span class="tok-kw">const</span> <span class="tok-var">now</span> <span class="tok-pun">=</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">currentTime</span><span class="tok-pun">;</span>
+      <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-var">nextTime</span> <span class="tok-pun">&lt;</span> <span class="tok-var">now</span> <span class="tok-pun">+</span> <span class="tok-num">0.02</span><span class="tok-pun">)</span> <span class="tok-var">nextTime</span> <span class="tok-pun">=</span> <span class="tok-var">now</span> <span class="tok-pun">+</span> <span class="tok-num">0.1</span><span class="tok-pun">;</span>
+      <span class="tok-var">src</span><span class="tok-pun">.</span><span class="tok-fn">start</span><span class="tok-pun">(</span><span class="tok-var">nextTime</span><span class="tok-pun">);</span>
+      <span class="tok-var">nextTime</span> <span class="tok-pun">+=</span> <span class="tok-var">buf</span><span class="tok-pun">.</span><span class="tok-prop">duration</span><span class="tok-pun">;</span>
+    <span class="tok-pun">},</span>
+  <span class="tok-pun">});</span>
+  <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-fn">start</span><span class="tok-pun">(</span><span class="tok-var">dest</span><span class="tok-pun">.</span><span class="tok-prop">stream</span><span class="tok-pun">.</span><span class="tok-fn">getAudioTracks</span><span class="tok-pun">()[</span><span class="tok-num">0</span><span class="tok-pun">]);</span>
+
+  <span class="tok-kw">return async</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+    <span class="tok-var">rec</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span>
+    <span class="tok-var">keepalive</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span>
+    <span class="tok-kw">await</span> <span class="tok-var">pcm</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span>
+    <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">clearScreen</span><span class="tok-pun">();</span>
+    <span class="tok-kw">await</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">close</span><span class="tok-pun">();</span>
+  <span class="tok-pun">};</span>
+<span class="tok-pun">}</span></code></pre>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -2287,7 +2363,7 @@ Double-tap either temple to clear the display.</textarea>
                 <tr>
                   <th scope="row">showBitmap</th>
                   <td><code>showBitmap(source, options?): Promise&lt;void&gt;</code></td>
-                  <td>Converts a canvas, image, RGBA buffer, or raw BMP into 576&times;136 1-bit BMP and streams <code>0x15</code> / <code>0x20</code> / <code>0x16</code>.</td>
+                  <td>Converts a canvas, image, RGBA buffer, or raw BMP into 576&times;136 1-bit BMP (default <code>padding: 12</code>, <code>offsetY: 12</code>) and streams <code>0x15</code> / <code>0x20</code> / <code>0x16</code>.</td>
                 </tr>
                 <tr>
                   <th scope="row">sendNotification</th>
@@ -2333,6 +2409,11 @@ Double-tap either temple to clear the display.</textarea>
                   <th scope="row">startMicrophone / stopMicrophone</th>
                   <td><code>startMicrophone(observer?, options?): Promise&lt;MicStreamController&gt;</code></td>
                   <td>Opens the microphone (<code>0x0E</code>), streams continuous LC3 audio chunks to observers, and stops cleanly.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Lc3StreamDecoder</th>
+                  <td><code>new Lc3StreamDecoder(client, config?).start(observer?)</code></td>
+                  <td>Decodes G1 LC3 mic packets into streaming float32/int16 PCM chunks via vendored liblc3 WASM (<code>even-g1-web/lc3</code>).</td>
                 </tr>
                 <tr>
                   <th scope="row">sendRawCommand</th>
