@@ -2089,7 +2089,7 @@ Double-tap either temple to clear the display.</textarea>
                     <fieldset class="control-group">
                       <legend>Frame sequence</legend>
                       <div class="field">
-                        <label for="g1-anim-sequence">Chord sequence (comma-separated guitar chords: A C D E Em G Am)</label>
+                        <label for="g1-anim-sequence">Chord sequence (comma-separated: majors, minors &amp; 7ths for A–G, e.g. "Am, F, C, G")</label>
                         <input type="text" id="g1-anim-sequence" name="animSequence" value="A, C, G" spellcheck="false" autocomplete="off">
                       </div>
                       <div class="field-row" style="margin-block-start: 0.65rem;">
@@ -6215,13 +6215,27 @@ Double-tap either temple to clear the display.</textarea>
     let animFrames = [];
 
     const CHORD_SHAPES = {
-      A: 'x02220',
-      Am: 'x02210',
-      C: 'x32010',
-      D: 'xx0232',
-      E: '022100',
-      Em: '022000',
-      G: '320003',
+      A: [null, 0, 2, 2, 2, 0],
+      A7: [null, 0, 2, 0, 2, 0],
+      Am: [null, 0, 2, 2, 1, 0],
+      B: [null, 2, 4, 4, 4, 2],
+      B7: [null, 2, 1, 2, 0, 2],
+      Bm: [null, 2, 4, 4, 3, 2],
+      C: [null, 3, 2, 0, 1, 0],
+      C7: [null, 3, 2, 3, 1, 0],
+      Cm: [null, 3, 5, 5, 4, 3],
+      D: [null, null, 0, 2, 3, 2],
+      D7: [null, null, 0, 2, 1, 2],
+      Dm: [null, null, 0, 2, 3, 1],
+      E: [0, 2, 2, 1, 0, 0],
+      E7: [0, 2, 0, 1, 0, 0],
+      Em: [0, 2, 2, 0, 0, 0],
+      F: [1, 3, 3, 2, 1, 1],
+      F7: [1, 3, 1, 2, 1, 1],
+      Fm: [1, 3, 3, 1, 1, 1],
+      G: [3, 2, 0, 0, 0, 3],
+      G7: [3, 2, 0, 0, 0, 1],
+      Gm: [3, 5, 5, 3, 3, 3],
     };
 
     function drawChordFrame(name) {
@@ -6235,49 +6249,74 @@ Double-tap either temple to clear the display.</textarea>
       ctx.strokeStyle = '#ffffff';
       ctx.textBaseline = 'middle';
 
-      ctx.font = 'bold 64px monospace';
-      ctx.fillText(name, 20, canvas.height / 2);
+      ctx.font = 'bold 46px monospace';
+      ctx.fillText(name, 14, 66);
 
       const shape = CHORD_SHAPES[name];
-      const gridX = 280;
-      const gridY = 46;
-      const stringGap = 40;
-      const fretGap = 24;
-      ctx.font = 'bold 14px monospace';
-      if (shape) {
-        ctx.lineWidth = 2;
-        for (let s = 0; s < 6; s += 1) {
-          ctx.beginPath();
-          ctx.moveTo(gridX + s * stringGap, gridY);
-          ctx.lineTo(gridX + s * stringGap, gridY + 4 * fretGap);
-          ctx.stroke();
-        }
-        for (let f = 0; f <= 4; f += 1) {
-          ctx.beginPath();
-          ctx.moveTo(gridX, gridY + f * fretGap);
-          ctx.lineTo(gridX + 5 * stringGap, gridY + f * fretGap);
-          ctx.stroke();
-        }
-        ctx.textAlign = 'center';
-        for (let s = 0; s < 6; s += 1) {
-          const marker = shape[s];
-          const cx = gridX + s * stringGap;
-          if (marker === 'x' || marker === '0') {
-            ctx.fillText(marker === '0' ? 'o' : 'x', cx, gridY - 18);
-          } else {
-            const fret = Number.parseInt(marker, 10);
-            ctx.beginPath();
-            ctx.arc(cx, gridY + (fret - 0.5) * fretGap, 8, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-        ctx.textAlign = 'start';
-        for (let f = 1; f <= 4; f += 1) {
-          ctx.fillText(String(f), gridX - 18, gridY + (f - 0.5) * fretGap);
-        }
-      } else {
-        ctx.fillText('no shape', gridX, canvas.height / 2);
+      if (!shape) {
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('no shape', 300, 66);
+        return canvas;
       }
+
+      const nutX = 190;
+      const fretSpan = 70;
+      const firstStringY = 14;
+      const stringGapY = 21;
+      const pressed = shape.filter((f) => typeof f === 'number' && f > 0);
+      const baseFret = pressed.length > 0 ? Math.min(...pressed) : 1;
+      const columns = 5;
+
+      ctx.lineWidth = 2;
+      for (let s = 0; s < 6; s += 1) {
+        const y = firstStringY + s * stringGapY;
+        ctx.beginPath();
+        ctx.moveTo(nutX, y);
+        ctx.lineTo(nutX + columns * fretSpan, y);
+        ctx.stroke();
+      }
+      for (let f = 0; f <= columns; f += 1) {
+        const x = nutX + f * fretSpan;
+        ctx.beginPath();
+        ctx.moveTo(x, firstStringY);
+        ctx.lineTo(x, firstStringY + 5 * stringGapY);
+        ctx.stroke();
+      }
+
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(nutX, firstStringY);
+      ctx.lineTo(nutX, firstStringY + 5 * stringGapY);
+      ctx.stroke();
+
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      for (let s = 0; s < 6; s += 1) {
+        const y = firstStringY + s * stringGapY;
+        const marker = shape[s];
+        if (marker === 0) {
+          ctx.fillText('o', nutX - 18, y);
+        } else if (marker === null || marker === undefined) {
+          ctx.fillText('x', nutX - 18, y);
+        }
+      }
+
+      ctx.font = '11px monospace';
+      for (let f = 0; f < columns; f += 1) {
+        ctx.fillText(String(baseFret + f), nutX + (f + 0.5) * fretSpan, 132);
+      }
+
+      for (let s = 0; s < 6; s += 1) {
+        const fret = shape[s];
+        if (typeof fret === 'number' && fret > 0) {
+          const x = nutX + (fret - baseFret + 0.5) * fretSpan;
+          const y = firstStringY + s * stringGapY;
+          ctx.beginPath();
+          ctx.arc(x, y, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.textAlign = 'start';
       return canvas;
     }
 
