@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `showBitmap({ concurrent })`: opt-in parallel bitmap streaming to both arms — each arm keeps its own strictly sequential write loop and ACK verification, but the two streams overlap, roughly halving transfer time. Defaults to `false` (sequential left-then-right) until validated on hardware.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

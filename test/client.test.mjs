@@ -630,6 +630,50 @@ test('showBitmap streams 0x15 chunks, 0x20 end, and 0x16 CRC to both arms with p
   }
 });
 
+test('showBitmap concurrent flag streams to both arms in parallel', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client();
+  const progressEvents = [];
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const rgba = new Uint8ClampedArray(576 * 136 * 4);
+    await client.showBitmap(
+      { data: rgba, width: 576, height: 136 },
+      { packetDelayMs: 0, concurrent: true, onProgress: (p) => progressEvents.push(p) },
+    );
+
+    const leftOps = leftDev.writesWithoutResponse.map((w) => w[0]);
+    const rightOps = rightDev.writesWithoutResponse.map((w) => w[0]);
+    assert.equal(leftOps.filter((op) => op === OPCODE.BMP_DATA).length, 51);
+    assert.equal(rightOps.filter((op) => op === OPCODE.BMP_DATA).length, 51);
+    assert.equal(leftOps.includes(OPCODE.BMP_END), true);
+    assert.equal(leftOps.includes(OPCODE.BMP_CRC), true);
+    assert.equal(rightOps.includes(OPCODE.BMP_END), true);
+    assert.equal(rightOps.includes(OPCODE.BMP_CRC), true);
+    assert.equal(progressEvents.length, 102);
+
+    // Both arms must have been in flight at the same time: the right arm's
+    // first write lands before the left arm's last one.
+    const sides = progressEvents.map((e) => e.side);
+    const rightFirstIdx = sides.indexOf('right');
+    const leftLastIdx = sides.lastIndexOf('left');
+    assert.ok(
+      rightFirstIdx !== -1 && rightFirstIdx < leftLastIdx,
+      'expected interleaved progress across arms',
+    );
+
+    // Each arm's own stream must stay strictly ordered despite interleaving.
+    for (const side of ['left', 'right']) {
+      const seq = progressEvents.filter((e) => e.side === side).map((e) => e.sentPackets);
+      assert.deepEqual(seq, Array.from({ length: 51 }, (_, i) => i + 1));
+    }
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
 test('notifications, quick notes, geometry two-step commit, dashboard, settings, navigation, and raw command', async () => {
   const { leftDev, rightDev } = createConnectedPair();
   const client = new EvenG1Client();
