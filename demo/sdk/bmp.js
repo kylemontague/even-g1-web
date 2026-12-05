@@ -3,6 +3,8 @@ export const G1_BMP_HEIGHT = 136;
 export const G1_BMP_HEADER_BYTES = 62;
 export const G1_BMP_ROW_BYTES = G1_BMP_WIDTH / 8; // 72 bytes per row
 export const G1_BMP_TOTAL_BYTES = G1_BMP_HEADER_BYTES + G1_BMP_ROW_BYTES * G1_BMP_HEIGHT; // 9854 bytes
+export const DEFAULT_BMP_PADDING = 12;
+export const DEFAULT_BMP_OFFSET_Y = 12;
 const CRC32_TABLE = (() => {
     const table = new Uint32Array(256);
     for (let i = 0; i < 256; i++) {
@@ -249,15 +251,18 @@ export async function imageToG1Bmp(source, options = {}) {
         }
         return source.slice();
     }
-    const padding = clampSignedInt(options.padding, 0, 48, 0);
-    const offsetY = clampSignedInt(options.offsetY, -G1_BMP_HEIGHT, G1_BMP_HEIGHT, 0);
+    const padding = clampSignedInt(options.padding, 0, 48, DEFAULT_BMP_PADDING);
+    const offsetY = clampSignedInt(options.offsetY, -G1_BMP_HEIGHT, G1_BMP_HEIGHT, DEFAULT_BMP_OFFSET_Y);
     if (isRgbaImageLike(source)) {
         const canCanvasResize = (typeof OffscreenCanvas !== 'undefined' || typeof document !== 'undefined') &&
             typeof ImageData !== 'undefined';
         if (source.width === G1_BMP_WIDTH &&
             source.height === G1_BMP_HEIGHT &&
             (padding === 0 || !canCanvasResize)) {
-            return encodeMonochromeBmp(source.data, G1_BMP_WIDTH, G1_BMP_HEIGHT, options);
+            return encodeMonochromeBmp(source.data, G1_BMP_WIDTH, G1_BMP_HEIGHT, {
+                ...options,
+                offsetY,
+            });
         }
         const { ctx } = createScratchCanvas();
         if (typeof ImageData === 'undefined') {

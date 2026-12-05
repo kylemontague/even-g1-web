@@ -121,9 +121,9 @@ export interface BmpEncodeOptions {
   alphaThreshold?: number;
   /** Scaling behavior when resizing non-576x136 sources onto the G1 canvas. Default: `'contain'`. */
   fit?: BmpFitMode;
-  /** Safe inset padding in pixels (`0`–`48`) around the drawn image to avoid waveguide edge cropping. Default: `0`. */
+  /** Safe inset padding in pixels (`0`–`48`) around the drawn image to avoid waveguide edge cropping. Default: `12` in `imageToG1Bmp`/`showBitmap`. */
   padding?: number;
-  /** Vertical offset in pixels (`-136`–`136`; positive shifts down, negative shifts up). Default: `0`. */
+  /** Vertical offset in pixels (`-136`–`136`; positive shifts down, negative shifts up). Default: `12` in `imageToG1Bmp`/`showBitmap` (`0` in `encodeMonochromeBmp`). */
   offsetY?: number;
 }
 

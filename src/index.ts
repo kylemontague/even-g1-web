@@ -21,6 +21,8 @@ export type {
   ResolvedLc3Config,
 } from './lc3/index.js';
 export {
+  DEFAULT_BMP_OFFSET_Y,
+  DEFAULT_BMP_PADDING,
   G1_BMP_HEADER_BYTES,
   G1_BMP_HEIGHT,
   G1_BMP_ROW_BYTES,

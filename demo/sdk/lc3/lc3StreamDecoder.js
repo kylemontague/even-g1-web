@@ -14,14 +14,18 @@
  *  - Decoded float32 samples are coalesced into fixed-duration chunks for
  *    downstream consumers such as speech-to-text.
  *
- * All codec parameters are configurable — the defaults reflect the currently
- * known G1 stream parameters (16 kHz, 10 ms frames, 200 bytes per frame) and
- * can be refined as more captures are analysed.
+ * All codec parameters are configurable — the defaults reflect the verified
+ * Even G1 stream parameters (16 kHz mono, 10 ms / 160 samples per frame,
+ * 20 bytes per LC3 frame, 200-byte `0xF1` BLE notifications carrying
+ * 10 frames / 100 ms each). Note that Even G1 firmware can stream near-silence
+ * on `0x0E` if the glasses are sitting idle on the dashboard; opening a `0x4E`
+ * display surface before `start()` (e.g. `showStaticText(..., { mode: 'streaming' })`)
+ * wakes the microphone path at full gain.
  */
 import { Lc3Decoder, LC3_DECODE_PLC, resolveLc3Config, } from './lc3Codec.js';
 const DEFAULT_CHUNK_MS = 100;
 const DEFAULT_MAX_PLC_FRAMES = 20;
-const DEFAULT_MAX_QUEUE_FRAMES = 4;
+const DEFAULT_MAX_QUEUE_FRAMES = 40;
 const DEFAULT_RESTART_COOLDOWN_MS = 2000;
 const DEFAULT_MAX_RESTARTS = 3;
 function resolveMode(mode) {
@@ -32,7 +36,7 @@ function resolveMode(mode) {
     }
     return mode;
 }
-const DEFAULT_NOTIFICATION_BYTES = 190;
+const DEFAULT_NOTIFICATION_BYTES = 200;
 function normalizeObserver(obs) {
     return typeof obs === 'function' ? { onPcm: obs } : obs;
 }
@@ -137,12 +141,14 @@ export class Lc3StreamDecoder {
         let frameCount = 0;
         let concealedFrames = 0;
         let lostNotifications = 0;
-        const queue = new ByteQueue(this.config.frameBytes * this.config.maxQueueFrames * 2);
+        const maxQueueBytes = Math.max(this.config.frameBytes * this.config.maxQueueFrames, (this.config.notificationBytes ?? this.config.frameBytes) * 2);
+        const queue = new ByteQueue(Math.max(maxQueueBytes * 2, 1024));
         this.queue = queue;
         let expectedSeq = null;
         let skipBytes = 0;
         let degraded = false;
         let misaligned = false;
+        let restarting = false;
         let restarts = 0;
         let lastRestartAt = 0;
         let samplesEmitted = 0;
@@ -207,6 +213,7 @@ export class Lc3StreamDecoder {
             expectedSeq = null;
             let concealed = Math.min(missing, this.config.maxPlcFrames);
             let reason = 'lost';
+            let desyncAssist = false;
             if (notificationBytes !== null) {
                 const missingBytes = missing * notificationBytes;
                 concealed = Math.min(Math.max(1, Math.round(missingBytes / frameBytes)), this.config.maxPlcFrames);
@@ -216,7 +223,7 @@ export class Lc3StreamDecoder {
                 reason = 'desync';
                 if (this.config.mode === 'assist') {
                     misaligned = true;
-                    void attemptRestart();
+                    desyncAssist = true;
                 }
                 else {
                     degraded = true;
@@ -239,6 +246,10 @@ export class Lc3StreamDecoder {
                     }
                 }
             }
+            if (desyncAssist) {
+                void attemptRestart();
+            }
+            return desyncAssist;
         };
         const processChunk = async (chunk) => {
             if (!active)
@@ -253,7 +264,10 @@ export class Lc3StreamDecoder {
             if (expectedSeq !== null) {
                 const gap = (chunk.seq - expectedSeq + 256) % 256;
                 if (gap > 0) {
-                    await handleLoss(gap);
+                    const desyncAssist = await handleLoss(gap);
+                    if (misaligned || desyncAssist) {
+                        return;
+                    }
                 }
             }
             expectedSeq = (chunk.seq + 1) % 256;
@@ -268,8 +282,9 @@ export class Lc3StreamDecoder {
             }
             queue.push(data);
             const { frameBytes } = this.config;
-            if (queue.length > frameBytes * this.config.maxQueueFrames) {
-                queue.drop(queue.length - frameBytes * this.config.maxQueueFrames);
+            const queueCapBytes = Math.max(maxQueueBytes, data.length);
+            if (queue.length > queueCapBytes) {
+                queue.drop(queue.length - queueCapBytes);
             }
             while (queue.length >= frameBytes) {
                 const frame = queue.shift(frameBytes);
@@ -310,7 +325,7 @@ export class Lc3StreamDecoder {
          * a hostile RF environment from causing a restart loop.
          */
         const attemptRestart = async () => {
-            if (!active || !misaligned)
+            if (!active || !misaligned || restarting)
                 return;
             const { restartOnDesync, maxRestarts, restartCooldownMs } = this.config;
             if (!restartOnDesync || restarts >= maxRestarts)
@@ -318,12 +333,9 @@ export class Lc3StreamDecoder {
             const now = Date.now();
             if (now - lastRestartAt < restartCooldownMs)
                 return;
+            restarting = true;
             lastRestartAt = now;
             restarts += 1;
-            misaligned = false;
-            expectedSeq = null;
-            skipBytes = 0;
-            queue.clear();
             for (const entry of Array.from(observers)) {
                 try {
                     entry.onStateChange?.(false);
@@ -337,6 +349,11 @@ export class Lc3StreamDecoder {
                 const decoder = new Lc3Decoder(this.config);
                 await decoder.ready;
                 this.decoder = decoder;
+                emitPcm(true);
+                expectedSeq = null;
+                skipBytes = 0;
+                queue.clear();
+                misaligned = false;
                 mic = await this.client.startMicrophone({ onData: onMicData }, options);
                 side = mic.side;
             }
@@ -351,6 +368,9 @@ export class Lc3StreamDecoder {
                     }
                 }
                 return;
+            }
+            finally {
+                restarting = false;
             }
             for (const entry of Array.from(observers)) {
                 try {
@@ -426,11 +446,15 @@ export class Lc3StreamDecoder {
                 emitPcm(true);
             },
             stop: async () => {
-                const wasActive = active;
-                teardown();
-                if (wasActive) {
-                    emitPcm(true);
+                if (!active)
+                    return;
+                try {
                     await mic.stop();
+                }
+                finally {
+                    await processing.catch(() => { });
+                    emitPcm(true);
+                    teardown();
                 }
             },
         };

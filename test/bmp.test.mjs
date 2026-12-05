@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_BMP_OFFSET_Y,
+  DEFAULT_BMP_PADDING,
   G1_BMP_HEADER_BYTES,
   G1_BMP_HEIGHT,
   G1_BMP_ROW_BYTES,
@@ -117,4 +119,34 @@ test('encodeMonochromeBmp offsetY shifts rows vertically with dark fill', () => 
   // Original row 0 becomes dark (0xff) and row 4 becomes lit white (0x00)
   assert.equal(shiftedDown[row0FileOffset], 0xff);
   assert.equal(shiftedDown[row4FileOffset], 0x00);
+});
+
+test('imageToG1Bmp defaults to 12px padding and 12px offsetY and allows 0 override', async () => {
+  assert.equal(DEFAULT_BMP_PADDING, 12);
+  assert.equal(DEFAULT_BMP_OFFSET_Y, 12);
+
+  const rgba = new Uint8ClampedArray(G1_BMP_WIDTH * G1_BMP_HEIGHT * 4);
+  for (let x = 0; x < G1_BMP_WIDTH; x++) {
+    const p = x * 4;
+    rgba[p] = 255;
+    rgba[p + 1] = 255;
+    rgba[p + 2] = 255;
+    rgba[p + 3] = 255;
+  }
+
+  const row0FileOffset = G1_BMP_HEADER_BYTES + (G1_BMP_HEIGHT - 1 - 0) * G1_BMP_ROW_BYTES;
+  const row12FileOffset = G1_BMP_HEADER_BYTES + (G1_BMP_HEIGHT - 1 - 12) * G1_BMP_ROW_BYTES;
+
+  const defaulted = await imageToG1Bmp(
+    { data: rgba, width: G1_BMP_WIDTH, height: G1_BMP_HEIGHT },
+    { dither: 'none' },
+  );
+  assert.equal(defaulted[row0FileOffset], 0xff);
+  assert.equal(defaulted[row12FileOffset], 0x00);
+
+  const fullBleed = await imageToG1Bmp(
+    { data: rgba, width: G1_BMP_WIDTH, height: G1_BMP_HEIGHT },
+    { dither: 'none', padding: 0, offsetY: 0 },
+  );
+  assert.equal(fullBleed[row0FileOffset], 0x00);
 });

@@ -27,7 +27,7 @@ import { Lc3Decoder } from '../dist/lc3/index.js';
 
 const SAMPLE_RATES = [8000, 16000, 24000, 32000, 48000];
 const FRAME_DURATIONS = [7500, 10000];
-const FRAME_BYTES = [200];
+const FRAME_BYTES = [20, 40, 60, 80, 100, 200];
 
 function decodeAll(byteStream, { sampleRateHz, frameDurationUs, frameBytes, startOffset }) {
   const frameCount = Math.floor((byteStream.length - startOffset) / frameBytes);
@@ -149,9 +149,11 @@ function analyze(byteStream, { sampleRateHz, frameDurationUs, frameBytes, startO
 }
 
 async function main() {
-  const files = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
+  const scanAllOffsets = rawArgs.includes('--scan-offsets');
+  const files = rawArgs.filter((arg) => !arg.startsWith('--'));
   if (files.length === 0) {
-    console.error('Usage: node scripts/analyze-lc3-capture.mjs <capture.lc3> [more.lc3 ...]');
+    console.error('Usage: node scripts/analyze-lc3-capture.mjs [--scan-offsets] <capture.lc3> [more.lc3 ...]');
     process.exit(1);
   }
 
@@ -163,14 +165,34 @@ async function main() {
     for (const sampleRateHz of SAMPLE_RATES) {
       for (const frameDurationUs of FRAME_DURATIONS) {
         for (const frameBytes of FRAME_BYTES) {
-          for (let startOffset = 0; startOffset < frameBytes; startOffset += 1) {
-            const result = await analyze(byteStream, {
-              sampleRateHz,
-              frameDurationUs,
-              frameBytes,
-              startOffset,
-            });
-            if (result) candidates.push(result);
+          const result = await analyze(byteStream, {
+            sampleRateHz,
+            frameDurationUs,
+            frameBytes,
+            startOffset: 0,
+          });
+          if (result) candidates.push(result);
+        }
+      }
+    }
+
+    const hasStrongAlignedMatch = candidates.some(
+      (candidate) => candidate.validRatio >= 0.98 && candidate.rms >= 0.005,
+    );
+    if (scanAllOffsets || !hasStrongAlignedMatch) {
+      const offsetProbeBytes = byteStream.subarray(0, Math.min(byteStream.length, 4000));
+      for (const sampleRateHz of SAMPLE_RATES) {
+        for (const frameDurationUs of FRAME_DURATIONS) {
+          for (const frameBytes of FRAME_BYTES) {
+            for (let startOffset = 1; startOffset < frameBytes; startOffset += 1) {
+              const result = await analyze(offsetProbeBytes, {
+                sampleRateHz,
+                frameDurationUs,
+                frameBytes,
+                startOffset,
+              });
+              if (result) candidates.push(result);
+            }
           }
         }
       }
@@ -199,13 +221,16 @@ async function main() {
 
     const best = top[0];
     if (best) {
+      const fullFrameCount = Math.floor((byteStream.length - best.startOffset) / best.frameBytes);
+      const fullDurationSec = (fullFrameCount * Math.round((best.sampleRateHz * best.frameDurationUs) / 1_000_000)) / best.sampleRateHz;
       const margin = top[0].score - (top[1]?.score ?? 0);
-      const ambiguous = margin < 2.5;
+      const uniqueCleanWinner = best.validRatio === 1 && (top[1]?.validRatio ?? 0) < 1;
+      const ambiguous = !uniqueCleanWinner && margin < 2.5;
       console.log(
         `\nRecommended config:\n` +
           `{ sampleRateHz: ${best.sampleRateHz}, frameDurationUs: ${best.frameDurationUs}, ` +
           `frameBytes: ${best.frameBytes}, startOffset: ${best.startOffset} }\n` +
-          `Decoded duration: ~${best.durationSec.toFixed(1)}s across ${best.frameCount} frames.` +
+          `Decoded duration: ~${fullDurationSec.toFixed(1)}s across ${fullFrameCount} frames.` +
           (ambiguous
             ? `
 Note: the top candidates are statistically close (${margin.toFixed(1)} points apart).
@@ -218,7 +243,7 @@ speech rather than pitched/slowed noise.`
 
       for (const candidate of top.slice(0, ambiguous ? 3 : 1)) {
         const { pcm } = await decodeAll(byteStream, candidate);
-        const wavPath = `${file}.${candidate.sampleRateHz}hz-${candidate.frameDurationUs}us-offset${candidate.startOffset}.wav`;
+        const wavPath = `${file}.${candidate.sampleRateHz}hz-${candidate.frameDurationUs}us-${candidate.frameBytes}B-offset${candidate.startOffset}.wav`;
         writeWav(wavPath, pcm, candidate.sampleRateHz);
         console.log(`Wrote ${wavPath}`);
       }

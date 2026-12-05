@@ -189,11 +189,15 @@ await mic.stop();
 // Decoded PCM from the mic stream (vendored liblc3 WASM, no dependencies)
 import { Lc3StreamDecoder } from 'even-g1-web/lc3';
 
+// Note: if the glasses sit idle on the dashboard, open a 0x4E text screen
+// first so firmware wakes the mic gain path instead of sending near-silence.
+await g1.showStaticText('Listening...', { mode: 'streaming' });
+
 const pcmStream = new Lc3StreamDecoder(g1, {
-  sampleRateHz: 16000,   // tweak once more captures are analysed
+  sampleRateHz: 16000,   // Even G1 verified 16 kHz mono, 10 ms frames
   frameDurationUs: 10000,
-  frameBytes: 200,
-  notificationBytes: 190,
+  frameBytes: 20,        // 16 kbps (10 frames per 200 B 0xF1 notification)
+  notificationBytes: 200,
   chunkMs: 100,          // coalesce decoded PCM into ~100 ms chunks
 });
 const pcm = await pcmStream.start({
@@ -204,7 +208,7 @@ const pcm = await pcmStream.start({
 await pcm.stop();
 ```
 
-The decoder byte-queues the raw `0xF1` payloads and only ever slices at LC3 frame boundaries (200-byte frames straddle the 190-byte BLE notifications, so chunk-boundary slicing produces clicks). Lost notifications are concealed with liblc3 packet-loss concealment and, because the notification size is constant, frame alignment is restored arithmetically. If the notification size is unknown (`notificationBytes: null`), a loss marks the stream `degraded` until the mic restarts.
+The decoder byte-queues the raw `0xF1` payloads and only ever slices at LC3 frame boundaries (each 200-byte `0xF1` BLE notification carries 10 consecutive 20-byte LC3 frames = 100 ms of audio, and any mismatched chunk size is also supported without boundary clicks). Lost notifications are concealed with liblc3 packet-loss concealment and, when the notification size is fixed, frame alignment is preserved or restored arithmetically. If the notification size is unknown (`notificationBytes: null`), a loss marks the stream `degraded` until the mic restarts.
 
 #### Error-handling modes
 
@@ -224,7 +228,7 @@ const pcm = await new Lc3StreamDecoder(g1, {
 // pcm.misaligned / pcm.restarts join the existing stream state
 ```
 
-All codec parameters are configuration, not constants: the defaults reflect the currently reverse-engineered G1 stream (16 kHz, 10 ms frames, 200 bytes/frame, 190-byte notifications) and can be tuned as more captures are analysed. `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
+All codec parameters are configuration, not constants: the defaults reflect the verified Even G1 stream (`16 kHz` mono, `10 ms` / `160` samples, `20` bytes/frame = 16 kbps, `200`-byte `0xF1` notifications = `10` frames / `100 ms` per packet). `Lc3Decoder` / `Lc3Encoder` expose the raw stateful codec for custom pipelines.
 
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 
@@ -259,7 +263,7 @@ import { Lc3StreamDecoder, Lc3Decoder, Lc3Encoder } from 'even-g1-web/lc3';
 | `showPaginatedText` | `showPaginatedText(text: string, options?: PaginatedTextOptions): Promise<PageController>` | Stops any prior active pager/scroller, splits text into pages, displays page 1, and optionally binds left/right single taps to prev/next page. |
 | `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Stops any prior active pager/scroller and streams a sliding 5-line teleprompter window at `lineIntervalMs` (default `1400ms`, min `100ms`), with optional fixed `headerLine` (string or function with `tickMs` cadence). |
 | `createCountdownHeader` | `createCountdownHeader(options?: CountdownHeaderOptions): CountdownHeaderFn` | Builds a `headerLine` countdown renderer (`'10min' ... '2:59'`) with adaptive minute/second re-render cadence. |
-| `showBitmap` | `showBitmap(source: BmpImageSource, options?: BmpSendOptions): Promise<void>` | Converts a canvas, image, RGBA buffer, or raw BMP to 576×136 1-bit monochrome BMP and streams `0x15` → `0x20` → `0x16` CRC32-XZ. |
+| `showBitmap` | `showBitmap(source: BmpImageSource, options?: BmpSendOptions): Promise<void>` | Converts a canvas, image, RGBA buffer, or raw BMP to 576×136 1-bit monochrome BMP (default `padding: 12`, `offsetY: 12`; pass `0` for full-bleed) and streams `0x15` → `0x20` → `0x16` CRC32-XZ. |
 | `sendNotification` | `sendNotification(notification: G1Notification): Promise<void>` | Sends a native NCS notification (`0x4B`) chunked at 176 UTF-8 bytes. |
 | `setNotificationWhitelist` | `setNotificationWhitelist(apps: AppWhitelistEntry[]): Promise<void>` | Updates allowed notification app entries (`0x04`). |
 | `setQuickNote` | `setQuickNote(slot: 1 \| 2 \| 3 \| 4, title: string, text: string): Promise<void>` | Adds or updates a persistent dashboard Quick Note (`0x1E`). |

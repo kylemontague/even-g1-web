@@ -63,7 +63,7 @@ export interface Lc3CodecConfig {
   sampleRateHz?: number;
   /** LC3 frame duration in microseconds (2500, 5000, 7500 or 10000). Defaults to 10000. */
   frameDurationUs?: number;
-  /** Encoded frame size in bytes. Defaults to 200. */
+  /** Encoded frame size in bytes. Defaults to 20 (Even G1 16 kbps @ 16 kHz, 10 ms). */
   frameBytes?: number;
 }
 
@@ -76,7 +76,7 @@ export interface ResolvedLc3Config {
 export function resolveLc3Config(config: Lc3CodecConfig = {}): ResolvedLc3Config {
   const sampleRateHz = config.sampleRateHz ?? 16000;
   const frameDurationUs = config.frameDurationUs ?? 10000;
-  const frameBytes = config.frameBytes ?? 200;
+  const frameBytes = config.frameBytes ?? 20;
   if (!Number.isInteger(sampleRateHz) || sampleRateHz <= 0) {
     throw new Error(`Invalid LC3 sample rate: ${sampleRateHz}`);
   }

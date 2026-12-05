@@ -28,7 +28,7 @@ function loadModule() {
 export function resolveLc3Config(config = {}) {
     const sampleRateHz = config.sampleRateHz ?? 16000;
     const frameDurationUs = config.frameDurationUs ?? 10000;
-    const frameBytes = config.frameBytes ?? 200;
+    const frameBytes = config.frameBytes ?? 20;
     if (!Number.isInteger(sampleRateHz) || sampleRateHz <= 0) {
         throw new Error(`Invalid LC3 sample rate: ${sampleRateHz}`);
     }
