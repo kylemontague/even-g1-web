@@ -1470,6 +1470,16 @@ Double-tap either temple to clear the display.</textarea>
                             <label for="g1-loop">Loop continuously</label>
                           </div>
                         </div>
+                        <div class="field-row">
+                          <div class="choice-row">
+                            <input type="checkbox" id="g1-header-countdown" name="headerCountdown">
+                            <label for="g1-header-countdown">Fixed countdown header (10min → 2:59 style)</label>
+                          </div>
+                          <div class="field">
+                            <label for="g1-header-minutes">Countdown minutes</label>
+                            <input type="number" id="g1-header-minutes" min="1" max="120" step="1" value="3">
+                          </div>
+                        </div>
                       </fieldset>
 
                       <div class="form-actions">
@@ -2063,7 +2073,9 @@ Double-tap either temple to clear the display.</textarea>
                 </button>
                 <span class="tip" role="status"></span>
               </span>
-              <pre tabindex="0"><code id="code-display"><span class="tok-cm">// Static notice (0x71)</span>
+              <pre tabindex="0"><code id="code-display"><span class="tok-cm">// import { createCountdownHeader } from 'even-g1-web'</span>
+
+<span class="tok-cm">// Static notice (0x71)</span>
 <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showStaticText</span><span class="tok-pun">(</span><span class="tok-str">'Meeting starts in 5 minutes.'</span><span class="tok-pun">);</span>
 
 <span class="tok-cm">// Multi-page notes with automatic left/right TouchBar paging (0x51)</span>
@@ -2073,10 +2085,13 @@ Double-tap either temple to clear the display.</textarea>
 <span class="tok-kw">await</span> <span class="tok-var">pager</span><span class="tok-pun">.</span><span class="tok-fn">next</span><span class="tok-pun">();</span>
 <span class="tok-var">pager</span><span class="tok-pun">.</span><span class="tok-fn">destroy</span><span class="tok-pun">();</span> <span class="tok-cm">// Unbinds tap listeners without clearing the glasses</span>
 
-<span class="tok-cm">// Teleprompter-style 1-line scrolling (0x31)</span>
+<span class="tok-cm">// Teleprompter-style 1-line scrolling (0x31) with a fixed header line</span>
+<span class="tok-cm">// createCountdownHeader re-renders '10min ... 3min, 2:59, 2:58' and adapts</span>
+<span class="tok-cm">// its tick cadence (1/min above 3 minutes remaining, 1/s below)</span>
 <span class="tok-kw">const</span> <span class="tok-var">scroller</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showScrollingText</span><span class="tok-pun">(</span><span class="tok-var">speechScript</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
   <span class="tok-prop">lineIntervalMs</span><span class="tok-pun">:</span> <span class="tok-num">1800</span><span class="tok-pun">,</span>
   <span class="tok-prop">loop</span><span class="tok-pun">:</span> <span class="tok-num">false</span><span class="tok-pun">,</span>
+  <span class="tok-prop">headerLine</span><span class="tok-pun">:</span> <span class="tok-fn">createCountdownHeader</span><span class="tok-pun">({</span> <span class="tok-prop">totalMs</span><span class="tok-pun">:</span> <span class="tok-num">10</span> <span class="tok-pun">*</span> <span class="tok-num">60_000</span> <span class="tok-pun">}),</span>
 <span class="tok-pun">});</span>
 <span class="tok-kw">await</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">(</span><span class="tok-num">true</span><span class="tok-pun">);</span></code></pre>
             </div>
@@ -2222,7 +2237,7 @@ Double-tap either temple to clear the display.</textarea>
                 <tr>
                   <th scope="row">showScrollingText</th>
                   <td><code>showScrollingText(text, options?): Promise&lt;ScrollController&gt;</code></td>
-                  <td>Streams a sliding 5-line teleprompter window at <code>lineIntervalMs</code> (min 100ms).</td>
+                  <td>Streams a sliding 5-line teleprompter window at <code>lineIntervalMs</code> (min 100ms). Supports a fixed <code>headerLine</code> (string or function with optional <code>tickMs</code> cadence).</td>
                 </tr>
                 <tr>
                   <th scope="row">showBitmap</th>
@@ -2637,7 +2652,7 @@ Double-tap either temple to clear the display.</textarea>
   <script type="module">
     import { EvenG1Client } from './demo/sdk/index.js';
     import { decodeG1BmpToRgba, imageToG1Bmp } from './demo/sdk/bmp.js';
-    import { isEvenG1DeviceName, paginateLines, wrapLines } from './demo/sdk/protocol.js';
+    import { createCountdownHeader, isEvenG1DeviceName, paginateLines, wrapLines } from './demo/sdk/protocol.js';
     import { Lc3StreamDecoder } from './demo/sdk/lc3/index.js';
 
     const client = new EvenG1Client();
@@ -2670,6 +2685,8 @@ Double-tap either temple to clear the display.</textarea>
     const bindTouchInput = document.getElementById('g1-bind-touch');
     const intervalInput = document.getElementById('g1-interval');
     const loopInput = document.getElementById('g1-loop');
+    const headerCountdownInput = document.getElementById('g1-header-countdown');
+    const headerMinutesInput = document.getElementById('g1-header-minutes');
     const clearScreenBtn = document.getElementById('g1-clear-btn');
 
     const presetShortBtn = document.getElementById('preset-short');
@@ -3296,13 +3313,19 @@ Double-tap either temple to clear the display.</textarea>
           const maxOffset = Math.max(0, wrapped.length - linesPerPage);
 
           if (connected) {
+            const headerLine = headerCountdownInput.checked
+              ? createCountdownHeader({
+                  totalMs: Math.max(1, Number(headerMinutesInput.value) || 3) * 60000,
+                })
+              : undefined;
             activeScroller = await client.showScrollingText(text, {
               charsPerLine,
               linesPerPage,
               lineIntervalMs,
               loop,
+              headerLine,
             });
-            logEvent('showScrollingText', `Started (${lineIntervalMs}ms, loop=${loop})`);
+            logEvent('showScrollingText', `Started (${lineIntervalMs}ms, loop=${loop}${headerLine ? ', countdown header' : ''})`);
           } else {
             logEvent('Preview (scrolling)', `Running local teleprompter preview (${lineIntervalMs}ms)`);
           }

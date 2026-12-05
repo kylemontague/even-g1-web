@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `showScrollingText({ headerLine })`: fixed header line rendered above the sliding teleprompter window (string, or function re-evaluated per tick with an optional `tickMs` cadence the scroller honours).
+- `createCountdownHeader({ target | totalMs, secondsBelowMs?, finishedText? })`: countdown header renderer — whole minutes (`10min`) once per minute, switching to `M:SS` per-second below the threshold (default 3 minutes); computed from the wall clock so it stays accurate under BLE latency.
 - LC3-to-PCM decoding for the microphone stream (`even-g1-web/lc3`): `Lc3StreamDecoder` wraps `startMicrophone()` and emits streaming/coalesced float32 (or int16) PCM chunks while the LC3 stream is active. Backed by a vendored liblc3 (Apache-2.0) freestanding WASM module (~125 KB, embedded as base64 — still zero npm dependencies).
 - Frame-boundary reassembly: raw `0xF1` payloads are byte-queued and sliced only at LC3 frame boundaries (200-byte frames straddle 190-byte BLE notifications; chunk-boundary slicing caused clicks).
 - Packet-loss handling: notification `seq` gaps trigger liblc3 packet-loss concealment (PLC) and deterministic arithmetic re-synchronisation from the constant notification size (`notificationBytes`, default 190). Unknown notification sizes mark the stream `degraded` instead.

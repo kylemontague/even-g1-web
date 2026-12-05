@@ -389,18 +389,25 @@ export class EvenG1Client {
      */
     async showScrollingText(text, options = {}) {
         this.clearActiveDisplay();
-        const { charsPerLine = 40, linesPerPage = 5, lineIntervalMs = 1400, loop = false, } = options;
+        const { charsPerLine = 40, linesPerPage = 5, lineIntervalMs = 1400, loop = false, headerLine, } = options;
+        const headerFn = typeof headerLine === 'function'
+            ? headerLine
+            : headerLine !== undefined
+                ? () => headerLine
+                : null;
         const safeLinesPerPage = Number.isFinite(linesPerPage) && linesPerPage >= 1 ? Math.floor(linesPerPage) : 5;
         const safeIntervalMs = Number.isFinite(lineIntervalMs)
             ? Math.max(100, Math.floor(lineIntervalMs))
             : 1400;
+        const bodyLinesPerPage = headerFn ? Math.max(0, safeLinesPerPage - 1) : safeLinesPerPage;
         const lines = wrapLines(text, charsPerLine);
-        const maxOffset = Math.max(0, lines.length - safeLinesPerPage);
+        const maxOffset = bodyLinesPerPage > 0 ? Math.max(0, lines.length - bodyLinesPerPage) : 0;
         let offset = 0;
         let paused = false;
         let stopped = false;
         let inFlight = false;
         let timer = null;
+        let currentInterval = 0;
         const stopTimer = () => {
             stopped = true;
             if (timer) {
@@ -412,15 +419,43 @@ export class EvenG1Client {
             }
         };
         const renderWindow = async () => {
-            const slice = lines.slice(offset, offset + safeLinesPerPage).join('\n');
-            await this.sendTextPage(slice, 'streaming', 1, 1);
+            const slice = lines.slice(offset, offset + bodyLinesPerPage).join('\n');
+            const body = headerFn ? (slice ? `${headerFn()}\n${slice}` : headerFn()) : slice;
+            await this.sendTextPage(body, 'streaming', 1, 1);
         };
-        await renderWindow();
-        if (maxOffset > 0) {
-            this.activeDisplayCleanup = stopTimer;
-            timer = setInterval(() => {
-                if (paused || stopped || inFlight)
+        /**
+         * A header function can declare its own refresh cadence via a `tickMs`
+         * property (see `createCountdownHeader`). The effective interval is the
+         * smaller of the scroll interval and the header cadence, re-evaluated on
+         * every tick so an adaptive header (minutes -> seconds) can speed up.
+         */
+        const desiredInterval = () => {
+            const tick = headerFn?.tickMs;
+            const headerTick = typeof tick === 'number' && tick > 0 ? tick : Number.POSITIVE_INFINITY;
+            return Math.min(safeIntervalMs, headerTick);
+        };
+        const applyInterval = (ms) => {
+            if (timer)
+                clearInterval(timer);
+            currentInterval = ms;
+            timer = setInterval(tick, ms);
+        };
+        const tick = () => {
+            if (paused || stopped || inFlight)
+                return;
+            const desired = Math.max(100, desiredInterval());
+            if (!Number.isFinite(desired)) {
+                if (maxOffset === 0) {
+                    stopTimer();
                     return;
+                }
+                if (currentInterval !== safeIntervalMs)
+                    applyInterval(safeIntervalMs);
+            }
+            else if (desired !== currentInterval) {
+                applyInterval(desired);
+            }
+            if (maxOffset > 0) {
                 if (offset < maxOffset) {
                     offset += 1;
                 }
@@ -431,13 +466,20 @@ export class EvenG1Client {
                     stopTimer();
                     return;
                 }
-                inFlight = true;
-                void renderWindow()
-                    .catch(() => { })
-                    .finally(() => {
-                    inFlight = false;
-                });
-            }, safeIntervalMs);
+            }
+            inFlight = true;
+            void renderWindow()
+                .catch(() => { })
+                .finally(() => {
+                inFlight = false;
+            });
+        };
+        await renderWindow();
+        const headerTick = headerFn?.tickMs;
+        const hasDynamicHeader = headerFn !== null && typeof headerTick === 'number' && headerTick > 0;
+        if (maxOffset > 0 || hasDynamicHeader) {
+            this.activeDisplayCleanup = stopTimer;
+            applyInterval(Math.max(100, desiredInterval()));
         }
         return {
             get isPaused() { return paused; },

@@ -32,7 +32,8 @@ export {
   imageToG1Bmp,
   isValidG1Bmp,
 } from './bmp.js';
-export { NAVIGATION_DIRECTION_BYTE } from './protocol.js';
+export { createCountdownHeader, NAVIGATION_DIRECTION_BYTE } from './protocol.js';
+export type { CountdownHeaderFn, CountdownHeaderOptions } from './protocol.js';
 export type {
   AppWhitelistEntry,
   ArmSide,
@@ -66,6 +67,8 @@ export type {
   RawCommandOptions,
   RgbaImageLike,
   ScrollController,
+  ScrollingHeaderFn,
+  ScrollingHeaderLine,
   ScrollingTextOptions,
   StaticTextOptions,
   TextDisplayMode,

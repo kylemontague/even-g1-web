@@ -312,6 +312,90 @@ test('switching display modes, clearScreen, and disconnect automatically clean u
   }
 });
 
+test('showScrollingText renders a fixed header line above the sliding window', async () => {
+  const rightDev = createMockDevice('Even G1_42_R_1');
+  setMockBluetooth({
+    async requestDevice() {
+      return rightDev;
+    },
+  });
+
+  const client = new EvenG1Client();
+  try {
+    await client.pairArm('right');
+    const baseline = rightDev.writesWithoutResponse.length;
+    const scroller = await client.showScrollingText('L1\nL2\nL3\nL4\nL5', {
+      linesPerPage: 3,
+      lineIntervalMs: 100,
+      headerLine: 'TIME',
+    });
+
+    const textPackets = () =>
+      rightDev.writesWithoutResponse
+        .slice(baseline)
+        .filter((w) => w[0] === OPCODE.SEND_TEXT)
+        .map((w) => new TextDecoder().decode(w.slice(9)));
+
+    const first = textPackets();
+    assert.equal(first[0], 'TIME\nL1\nL2');
+
+    await new Promise((r) => setTimeout(r, 350));
+    const packets = textPackets();
+    assert.ok(packets.length >= 3, `expected several scrolled pages, got ${packets.length}`);
+    const joined = packets.join('|');
+    assert.ok(joined.includes('TIME\nL2\nL3'));
+    assert.ok(joined.includes('TIME\nL3\nL4'));
+    for (const packet of packets) {
+      assert.ok(packet.startsWith('TIME\n'), `header must stay fixed, got ${packet}`);
+    }
+
+    await scroller.stop(true);
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('showScrollingText re-renders dynamic headers even without scrolling content', async () => {
+  const rightDev = createMockDevice('Even G1_42_R_2');
+  setMockBluetooth({
+    async requestDevice() {
+      return rightDev;
+    },
+  });
+
+  const client = new EvenG1Client();
+  try {
+    await client.pairArm('right');
+    const baseline = rightDev.writesWithoutResponse.length;
+    let tick = 0;
+    const header = () => `T${(tick += 1)}`;
+    header.tickMs = 100;
+    const scroller = await client.showScrollingText('S1\nS2', {
+      linesPerPage: 5,
+      lineIntervalMs: 10000,
+      headerLine: header,
+    });
+
+    await new Promise((r) => setTimeout(r, 350));
+    const packets = rightDev.writesWithoutResponse
+      .slice(baseline)
+      .filter((w) => w[0] === OPCODE.SEND_TEXT)
+      .map((w) => new TextDecoder().decode(w.slice(9)));
+    assert.ok(packets.length >= 3, `expected repeated header re-renders, got ${packets.length}`);
+    const values = new Set(packets);
+    assert.ok(values.size >= 3, 'expected the dynamic header value to change between renders');
+    for (const packet of packets) {
+      assert.ok(packet.endsWith('\nS1\nS2'), `body must stay static, got ${packet}`);
+    }
+
+    await scroller.stop(true);
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
 test('connectTimeoutMs validation and timeout rejects hanging gatt.connect cleanly', async () => {
   assert.throws(() => new EvenG1Client({ connectTimeoutMs: 0 }), RangeError);
   assert.throws(() => new EvenG1Client({ connectTimeoutMs: -10 }), RangeError);
