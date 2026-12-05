@@ -164,6 +164,50 @@ export function paginateLines(lines, linesPerPage = 5) {
     }
     return pages.length ? pages : [''];
 }
+/**
+ * Builds a `headerLine` renderer for `showScrollingText()` that counts down
+ * to a target time. Above `secondsBelowMs` remaining it renders whole minutes
+ * (`'10min'`, `'9min'`, ...) and re-renders once per minute; below it,
+ * minutes and seconds (`'2:59'`, `'2:58'`, ...) re-rendered every second.
+ * Time is always computed from the wall clock, so the rendered value stays
+ * accurate even if a BLE write is delayed.
+ */
+export function createCountdownHeader(options = {}) {
+    const { target, totalMs, secondsBelowMs = 180000, finishedText = '0:00' } = options;
+    if (target === undefined && totalMs === undefined) {
+        throw new Error('createCountdownHeader requires target or totalMs');
+    }
+    const targetMs = target !== undefined
+        ? target instanceof Date
+            ? target.getTime()
+            : target
+        : Date.now() + (totalMs ?? 0);
+    if (!Number.isFinite(targetMs)) {
+        throw new Error('createCountdownHeader requires a finite target or totalMs');
+    }
+    if (!Number.isFinite(secondsBelowMs) || secondsBelowMs < 1000) {
+        throw new Error('secondsBelowMs must be a finite number >= 1000');
+    }
+    const header = (() => {
+        const remaining = targetMs - Date.now();
+        if (remaining <= 0)
+            return finishedText;
+        if (remaining > secondsBelowMs) {
+            return `${Math.floor(remaining / 60000)}min`;
+        }
+        const totalSeconds = Math.floor(remaining / 1000);
+        return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+    });
+    Object.defineProperty(header, 'tickMs', {
+        get: () => {
+            const remaining = targetMs - Date.now();
+            if (remaining <= 0)
+                return Number.POSITIVE_INFINITY;
+            return remaining > secondsBelowMs ? 60000 : 1000;
+        },
+    });
+    return header;
+}
 function clampUint8Page(value) {
     if (!Number.isFinite(value))
         return 1;

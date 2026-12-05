@@ -50,12 +50,29 @@ export interface PaginatedTextOptions {
   bindTouchNavigation?: boolean;
 }
 
+/**
+ * A dynamic header-line renderer. It may expose a `tickMs` number property
+ * declaring how often it needs to be re-rendered (see
+ * `createCountdownHeader`); the scroller ticks at the smaller of
+ * `lineIntervalMs` and `tickMs`.
+ */
+export type ScrollingHeaderFn = (() => string) & { tickMs?: number };
+
+/**
+ * Fixed header line rendered above the scrolling window. A string header is
+ * static; a function header is re-evaluated on every tick so it can render
+ * live values (e.g. a countdown from `createCountdownHeader`).
+ */
+export type ScrollingHeaderLine = string | ScrollingHeaderFn;
+
 export interface ScrollingTextOptions {
   charsPerLine?: number;
   linesPerPage?: number;
   /** Milliseconds between each 1-line advance. Default: 1400ms. */
   lineIntervalMs?: number;
   loop?: boolean;
+  /** Fixed header line; consumes one of the `linesPerPage` display lines. */
+  headerLine?: ScrollingHeaderLine;
 }
 
 export interface PageController {

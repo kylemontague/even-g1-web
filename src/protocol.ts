@@ -180,6 +180,71 @@ export function paginateLines(lines: string[], linesPerPage = 5): string[] {
   return pages.length ? pages : [''];
 }
 
+/** A header-line renderer that declares how often it needs to be re-rendered. */
+export type CountdownHeaderFn = (() => string) & { readonly tickMs: number };
+
+export interface CountdownHeaderOptions {
+  /** Epoch milliseconds (or `Date`) the countdown ends at. */
+  target?: number | Date;
+  /** Alternative to `target`: duration in milliseconds from now. */
+  totalMs?: number;
+  /**
+   * Remaining time below which the header switches from minute-granularity
+   * (`'3min'`, re-rendered every 60s) to second-granularity (`'2:59'`,
+   * re-rendered every second). Defaults to 180000 (3 minutes).
+   */
+  secondsBelowMs?: number;
+  /** Text rendered once the countdown reaches zero. Defaults to `'0:00'`. */
+  finishedText?: string;
+}
+
+/**
+ * Builds a `headerLine` renderer for `showScrollingText()` that counts down
+ * to a target time. Above `secondsBelowMs` remaining it renders whole minutes
+ * (`'10min'`, `'9min'`, ...) and re-renders once per minute; below it,
+ * minutes and seconds (`'2:59'`, `'2:58'`, ...) re-rendered every second.
+ * Time is always computed from the wall clock, so the rendered value stays
+ * accurate even if a BLE write is delayed.
+ */
+export function createCountdownHeader(options: CountdownHeaderOptions = {}): CountdownHeaderFn {
+  const { target, totalMs, secondsBelowMs = 180000, finishedText = '0:00' } = options;
+  if (target === undefined && totalMs === undefined) {
+    throw new Error('createCountdownHeader requires target or totalMs');
+  }
+  const targetMs =
+    target !== undefined
+      ? target instanceof Date
+        ? target.getTime()
+        : target
+      : Date.now() + (totalMs ?? 0);
+  if (!Number.isFinite(targetMs)) {
+    throw new Error('createCountdownHeader requires a finite target or totalMs');
+  }
+  if (!Number.isFinite(secondsBelowMs) || secondsBelowMs < 1000) {
+    throw new Error('secondsBelowMs must be a finite number >= 1000');
+  }
+
+  const header = (() => {
+    const remaining = targetMs - Date.now();
+    if (remaining <= 0) return finishedText;
+    if (remaining > secondsBelowMs) {
+      return `${Math.floor(remaining / 60000)}min`;
+    }
+    const totalSeconds = Math.floor(remaining / 1000);
+    return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+  }) as CountdownHeaderFn;
+
+  Object.defineProperty(header, 'tickMs', {
+    get: () => {
+      const remaining = targetMs - Date.now();
+      if (remaining <= 0) return Number.POSITIVE_INFINITY;
+      return remaining > secondsBelowMs ? 60000 : 1000;
+    },
+  });
+
+  return header;
+}
+
 function clampUint8Page(value: number): number {
   if (!Number.isFinite(value)) return 1;
   return Math.max(1, Math.min(255, Math.floor(value)));

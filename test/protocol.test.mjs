@@ -36,6 +36,7 @@ import {
   buildTextPackets,
   buildWearDetectionPacket,
   buildWhitelistPackets,
+  createCountdownHeader,
   decodeInboundPacket,
   detectSideFromName,
   isEvenG1DeviceName,
@@ -395,4 +396,29 @@ test('geometry, dashboard, settings, mic, and navigation 0x0A builders match G1 
   const panoPkts = buildNavPanoramicPackets(1, pano);
   assert.equal(panoPkts.packets.length, 90);
   assert.equal(panoPkts.packets[0][4], 0x03);
+});
+
+test('createCountdownHeader renders minutes above the threshold and M:SS below it', () => {
+  const minutes = createCountdownHeader({ target: Date.now() + 604000 });
+  assert.equal(minutes(), '10min');
+  assert.equal(minutes.tickMs, 60000);
+
+  const mid = createCountdownHeader({ target: Date.now() + 184000 });
+  assert.equal(mid(), '3min');
+  assert.equal(mid.tickMs, 60000);
+
+  const seconds = createCountdownHeader({ target: Date.now() + 179500 });
+  assert.equal(seconds(), '2:59');
+  assert.equal(seconds.tickMs, 1000);
+
+  const fromDuration = createCountdownHeader({ totalMs: 64500 });
+  assert.equal(fromDuration(), '1:04');
+  assert.equal(fromDuration.tickMs, 1000);
+
+  const done = createCountdownHeader({ target: Date.now() - 1000, finishedText: 'GO' });
+  assert.equal(done(), 'GO');
+  assert.equal(done.tickMs, Number.POSITIVE_INFINITY);
+
+  assert.throws(() => createCountdownHeader({}));
+  assert.throws(() => createCountdownHeader({ totalMs: 60000, secondsBelowMs: 500 }));
 });
