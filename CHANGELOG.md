@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+- Native Teleprompter (`startTeleprompter` / `0x09`) with firmware top-left live clock and mode icon (`'manual'`, `'auto'`, `'ai'` animated mic), optional start countdown, right-edge vertical progress bar (`0..100%`), bottom elapsed-time ticker, optional `talkDurationMs` ambient time-progress driver (`onProgress` callback), `setProgress()`, `updateText()`, and `TELEPROMPTER_MODE_BYTE`.
+- Native Live Streaming Text (`startLiveText` / `0x52` init, `0x53` text & keepalive, `0x06 0x07` dashboard probe) returning a `LiveTextController` (`send()`, `stop()`).
+- Additional Dashboard & Hardware Controls: `setDashboardSchedule()` (`0x06 0x09`), `setDashboardStocks()` (`0x06 0x0A`), `setDashboardLayout()` (`0x06 0x0C`), `setHardwareCountdown()` (`0x06 0x1A`), `setNotificationAutoDisplay()` (`0x06 0x19`), `setLongPressEnabled()` (`0x26 0x04`), `setHeadUpMicDisabled()` (`0x26 0x05`), and `unpair()` (`0xF5 0x0B`).
+- Full State-Sync Readback Queries & Typed Events: `syncState()`, `requestBrightness()` (`0x29`), `requestDisplayPosition()` (`0x3B`), `requestSystemStatus()` (`0x2B`), `requestSerialNumber()` (`0x33` / `0x34`), `requestDeviceInfo()` (`0x23`), `requestHardwareSetting()` (`0x2C`, with `HARDWARE_SETTING_SUB`), and `requestReadback()`; typed events `brightness`, `displayPosition`, `systemStatus`, `serialNumber`, `deviceInfo`, `hardwareSetting`, `readback`, `doubleTapAction`, `quickNotePress` (`0x21`), `chargingState`, `caseState`, `caseChargingState`, and `caseBattery`.
+- Speech-aligned teleprompter helper `matchTeleprompterProgress()` plus `showScrollingText({ onLineChange })` and `jumpToLine()`.
+- Live PCM audio monitoring, real-time waveform visualization, and Web Speech API live transcription in the Playground Mic PCM tab, plus live transcription and speech-aligned teleprompter recipes in `index.html` and `README.md`.
+- Crisp SVG vector diagram presets in the Playground BMP canvas tab.
+- Installable Progressive Web App (PWA) support (`manifest.webmanifest`, `sw.js`, `icons/`) and in-page "Install App (PWA)" prompt.
+- Chrome Web Bluetooth experimental flags setup callout (`#enable-experimental-web-platform-features` and `#enable-web-bluetooth-new-permissions-backend`) in `index.html` and `README.md` for reliable pairing and silent `reconnect()`.
+
+### Changed
+- `showScrollingText()` now streams scroll updates via `0x51` after the initial `0x31` frame (re-initializing with `0x31` on header cadence updates) for steadier, less jittery text rendering.
+- `createCountdownHeader()` now defaults to 5-second stepping (`stepSeconds: 5`) below the seconds threshold for calmer BLE refresh cadence.
+- Exported `OPCODE`, `HARDWARE_SETTING_SUB`, `TELEPROMPTER_MODE_BYTE`, and `matchTeleprompterProgress` from the root `even-g1-web` package entrypoint.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "Even G1 Web SDK Playground",
+  "short_name": "Even G1",
+  "version": "0.4.0",
+  "description": "Zero-dependency Web Bluetooth SDK & Live Playground for Even Realities G1 smart glasses.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

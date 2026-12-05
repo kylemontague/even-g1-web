@@ -7,15 +7,29 @@ import {
   buildBatteryQueryPacket,
   buildBmpPackets,
   buildBrightnessPacket,
+  buildBrightnessQueryPacket,
   buildClearPacket,
+  buildDashboardLayoutPacket,
+  buildDashboardSchedulePacket,
+  buildDashboardStocksPacket,
   buildDashboardTimeSyncPacket,
   buildDashboardVisibilityPacket,
+  buildDeviceInfoQueryPacket,
   buildDisplayPositionPacket,
+  buildDisplayPositionQueryPacket,
   buildDoubleTapActionPacket,
+  buildHardwareCountdownPacket,
+  buildHardwareSettingQueryPacket,
   buildHeadUpAnglePacket,
+  buildHeadUpMicDisablePacket,
   buildHeadUpModePacket,
   buildHeartbeatPacket,
   buildInitPacket,
+  buildLiveTextDashboardProbePacket,
+  buildLiveTextInitPacket,
+  buildLiveTextKeepalivePacket,
+  buildLiveTextPackets,
+  buildLongPressEnablePacket,
   buildMicControlPacket,
   buildNavArrivedPacket,
   buildNavBlankMiniMap,
@@ -26,12 +40,22 @@ import {
   buildNavPanoramicPackets,
   buildNavSyncPacket,
   buildNavTripStatusPacket,
+  buildNotificationAutoDisplayPacket,
   buildNotificationPackets,
   buildQuickNoteAddPacket,
   buildQuickNoteDeletePacket,
+  buildReadbackQueryPacket,
+  buildSerialNumberQueryPacket,
   buildSilentModePacket,
   buildSilentModeQueryPacket,
+  buildSystemStatusQueryPacket,
+  buildTeleprompterExitPacket,
+  buildTeleprompterInitPackets,
+  buildTeleprompterPositionPacket,
+  buildTeleprompterSyncPacket,
+  buildTeleprompterTextPackets,
   buildTextPackets,
+  buildUnpairPacket,
   buildWearDetectionPacket,
   buildWhitelistPackets,
   decodeInboundPacket,
@@ -47,17 +71,26 @@ import type {
   BmpImageSource,
   BmpSendOptions,
   ConnectionState,
+  DashboardScheduleItem,
+  DashboardStockItem,
   DashboardSyncOptions,
+  DashboardWidgetOptions,
   DisplayPositionOptions,
   DoubleTapAction,
   EvenG1ClientOptions,
   G1EventMap,
   G1Notification,
+  HardwareSettingSub,
   HeadUpMode,
+  LiveTextController,
+  LiveTextOptions,
   MicAudioChunk,
   MicStreamController,
   MicStreamObserver,
   MicStreamOptions,
+  NativeTeleprompterController,
+  NativeTeleprompterOptions,
+  NativeTeleprompterUpdateOptions,
   NavigationController,
   NavigationInfo,
   NavigationStartOptions,
@@ -116,10 +149,14 @@ export class EvenG1Client {
   private activeMicSide: ArmSide | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private textSeq = 0;
+  private liveTextSeq = 0;
+  private liveKeepaliveSeq = 0;
   private notifySeq = 0;
   private settingsSeq = 0;
   private timeSeq = 0;
   private navSeq = 0x40;
+  private teleprompterSeq = 0;
+  private teleprompterSyncSeq = 0;
   private heartbeatSeq = 0;
 
   constructor(options: EvenG1ClientOptions = {}) {
@@ -185,6 +222,10 @@ export class EvenG1Client {
    * Opens a targeted Web Bluetooth picker for Even G1 glasses.
    * Must be called inside a user gesture (e.g. button click).
    * Call once for 'left' and once for 'right' (browser security requires separate prompts).
+   *
+   * For reliable Web Bluetooth pairing and persistent device handles on desktop Chrome,
+   * enable `chrome://flags/#enable-experimental-web-platform-features` and
+   * `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
    */
   async pairArm(expectedSide: ArmSide): Promise<ArmSide> {
     assertArmSide(expectedSide);
@@ -208,7 +249,10 @@ export class EvenG1Client {
 
   /**
    * Attempts silent reconnection to previously permitted G1 arms.
-   * Requires browser support for `navigator.bluetooth.getDevices()`.
+   * Requires browser support for `navigator.bluetooth.getDevices()` and persistent
+   * BLE permissions — on desktop Chrome, install as a PWA or enable
+   * `chrome://flags/#enable-experimental-web-platform-features` and
+   * `chrome://flags/#enable-web-bluetooth-new-permissions-backend`.
    */
   async reconnect(): Promise<ConnectionState> {
     if (typeof navigator === 'undefined' || !navigator.bluetooth?.getDevices) {
@@ -584,6 +628,8 @@ export class EvenG1Client {
       lineIntervalMs = 1400,
       loop = false,
       headerLine,
+      autoAdvance = true,
+      onLineChange,
     } = options;
 
     const headerFn: ScrollingHeaderFn | null =
@@ -606,6 +652,9 @@ export class EvenG1Client {
     let paused = false;
     let stopped = false;
     let inFlight = false;
+    let hasOpenedSurface = false;
+    let lastRenderedBody = '';
+    let lastScrollAt = Date.now();
     let timer: ReturnType<typeof setInterval> | null = null;
     let currentInterval = 0;
 
@@ -620,21 +669,40 @@ export class EvenG1Client {
       }
     };
 
-    const renderWindow = async () => {
-      const slice = lines.slice(offset, offset + bodyLinesPerPage).join('\n');
+    const renderWindow = async (force = false) => {
+      const visibleLines = lines.slice(offset, offset + bodyLinesPerPage);
+      const slice = visibleLines.join('\n');
       const body = headerFn ? (slice ? `${headerFn()}\n${slice}` : headerFn()) : slice;
-      await this.sendTextPage(body, 'streaming', 1, 1);
+      if (!force && body === lastRenderedBody) return;
+      // Open once with 0x31 (streaming), then switch to 0x51 (interactive) and write L+R
+      // concurrently to eliminate left-eye ACK skew and repeated gutter re-renders.
+      const frameMode = hasOpenedSurface ? 'interactive' : 'streaming';
+      hasOpenedSurface = true;
+      lastRenderedBody = body;
+      await this.sendTextPage(body, frameMode, 1, 1, true);
+      if (onLineChange) {
+        try {
+          onLineChange({
+            lineIndex: offset,
+            totalLines: lines.length,
+            visibleLines: visibleLines.slice(),
+          });
+        } catch (err) {
+          this.reportObserverError(err);
+        }
+      }
     };
 
     /**
      * A header function can declare its own refresh cadence via a `tickMs`
      * property (see `createCountdownHeader`). The effective interval is the
      * smaller of the scroll interval and the header cadence, re-evaluated on
-     * every tick so an adaptive header (minutes -> seconds) can speed up.
+     * every tick so an adaptive header (minutes -> 5s steps) stays accurate.
      */
     const desiredInterval = (): number => {
       const tick = headerFn?.tickMs;
       const headerTick = typeof tick === 'number' && tick > 0 ? tick : Number.POSITIVE_INFINITY;
+      if (!autoAdvance) return headerTick;
       return Math.min(safeIntervalMs, headerTick);
     };
 
@@ -648,49 +716,257 @@ export class EvenG1Client {
       if (paused || stopped || inFlight) return;
       const desired = Math.max(100, desiredInterval());
       if (!Number.isFinite(desired)) {
-        if (maxOffset === 0) {
-          stopTimer();
+        if (!autoAdvance || maxOffset === 0) {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+            currentInterval = 0;
+          }
+          if (maxOffset === 0 && !autoAdvance) {
+            stopTimer();
+          }
           return;
         }
         if (currentInterval !== safeIntervalMs) applyInterval(safeIntervalMs);
       } else if (desired !== currentInterval) {
         applyInterval(desired);
       }
-      if (maxOffset > 0) {
+      const now = Date.now();
+      const scrollDue = autoAdvance && maxOffset > 0 && now - lastScrollAt >= Math.max(50, safeIntervalMs - 20);
+      if (scrollDue) {
         if (offset < maxOffset) {
           offset += 1;
+          lastScrollAt = now;
         } else if (loop) {
           offset = 0;
+          lastScrollAt = now;
         } else {
-          stopTimer();
-          return;
+          const tickVal = headerFn?.tickMs;
+          const stillTickingHeader = typeof tickVal === 'number' && Number.isFinite(tickVal) && tickVal > 0;
+          if (!stillTickingHeader) {
+            stopTimer();
+            return;
+          }
         }
       }
       inFlight = true;
-      void renderWindow()
+      void renderWindow(false)
         .catch(() => {})
         .finally(() => {
           inFlight = false;
         });
     };
 
-    await renderWindow();
+    await renderWindow(true);
+    lastScrollAt = Date.now();
 
     const headerTick = headerFn?.tickMs;
     const hasDynamicHeader =
       headerFn !== null && typeof headerTick === 'number' && headerTick > 0;
-    if (maxOffset > 0 || hasDynamicHeader) {
-      this.activeDisplayCleanup = stopTimer;
+    this.activeDisplayCleanup = stopTimer;
+    if ((autoAdvance && maxOffset > 0) || hasDynamicHeader) {
       applyInterval(Math.max(100, desiredInterval()));
     }
 
     return {
       get isPaused() { return paused; },
+      get currentLineIndex() { return offset; },
+      get totalLines() { return lines.length; },
+      get lines() { return lines.slice(); },
       pause: () => { paused = true; },
       resume: () => { paused = false; },
+      jumpToLine: async (lineIndex: number) => {
+        if (stopped) return;
+        const clamped = Number.isFinite(lineIndex)
+          ? Math.max(0, Math.min(maxOffset, Math.floor(lineIndex)))
+          : offset;
+        offset = clamped;
+        lastScrollAt = Date.now();
+        await renderWindow(true);
+      },
       stop: async (clear = false) => {
         stopTimer();
         if (clear) await this.clearScreen();
+      },
+    };
+  }
+
+  /**
+   * Starts the G1 firmware's native Teleprompter UI (`0x09` / `0x25 sub 0x04`):
+   * left-column clock + mode/mic icon, 5-line text column, and right vertical progress bar.
+   */
+  async startTeleprompter(
+    text: string,
+    options: NativeTeleprompterOptions = {},
+  ): Promise<NativeTeleprompterController> {
+    this.clearActiveDisplay();
+
+    const clearFirst = options.clearFirst ?? true;
+    const rawDelay = options.initDelayMs ?? 100;
+    const initDelayMs = Number.isFinite(rawDelay) ? Math.max(0, Math.floor(rawDelay)) : 100;
+    const rawSync = options.syncIntervalMs ?? 4000;
+    const syncIntervalMs = Number.isFinite(rawSync) ? Math.max(0, Math.floor(rawSync)) : 4000;
+    const hasTalkDuration =
+      typeof options.talkDurationMs === 'number' &&
+      Number.isFinite(options.talkDurationMs) &&
+      options.talkDurationMs > 0;
+    const talkDurationMs = hasTalkDuration ? Math.max(100, Math.floor(options.talkDurationMs!)) : 0;
+    const rawProgressInterval = options.progressIntervalMs ?? 2000;
+    const progressIntervalMs = Number.isFinite(rawProgressInterval)
+      ? Math.max(50, Math.floor(rawProgressInterval))
+      : 2000;
+    const countdownSec = Number.isFinite(options.countdownSeconds)
+      ? Math.max(0, Math.min(60, Math.round(options.countdownSeconds!)))
+      : 0;
+
+    let currentText = text;
+    let currentProgress = Number.isFinite(options.progressPercent)
+      ? Math.max(0, Math.min(100, Math.round(options.progressPercent!)))
+      : 0;
+    let currentMark = 0;
+    let active = true;
+    let syncTimer: ReturnType<typeof setInterval> | null = null;
+    let progressTimer: ReturnType<typeof setInterval> | null = null;
+    let countdownDelayTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      active = false;
+      if (syncTimer !== null) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+      if (progressTimer !== null) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+      if (countdownDelayTimer !== null) {
+        clearTimeout(countdownDelayTimer);
+        countdownDelayTimer = null;
+      }
+      if (this.activeDisplayCleanup === cleanup) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+
+    const seq = (this.teleprompterSeq = (this.teleprompterSeq + 1) & 0xff);
+    const initPackets = buildTeleprompterInitPackets(currentText, options, seq);
+
+    await this.enqueueTx(async () => {
+      if (clearFirst) {
+        await this.sendBothArms(buildClearPacket(), true);
+        if (initDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, initDelayMs));
+        }
+      }
+      for (const packet of initPackets) {
+        await this.sendBothArmsConcurrent(packet);
+      }
+    });
+
+    this.activeDisplayCleanup = cleanup;
+    if (syncIntervalMs > 0) {
+      syncTimer = setInterval(() => {
+        if (!active) return;
+        const syncSeq = (this.teleprompterSyncSeq = (this.teleprompterSyncSeq + 1) & 0xff);
+        const syncPkt = buildTeleprompterSyncPacket(syncSeq);
+        void this.enqueueTx(() => this.sendBothArmsConcurrent(syncPkt)).catch(() => {});
+      }, syncIntervalMs);
+    }
+
+    const startTalkProgress = () => {
+      if (!active || !hasTalkDuration) return;
+      const talkStartAt = Date.now();
+      const tickProgress = () => {
+        if (!active) return;
+        const elapsedMs = Math.max(0, Date.now() - talkStartAt);
+        const remainingMs = Math.max(0, talkDurationMs - elapsedMs);
+        const nextPct = Math.min(100, Math.round((elapsedMs / talkDurationMs) * 100));
+        if (nextPct !== currentProgress) {
+          currentProgress = nextPct;
+          const posSeq = (this.teleprompterSeq = (this.teleprompterSeq + 1) & 0xff);
+          const posPkt = buildTeleprompterPositionPacket(currentProgress, currentMark, posSeq);
+          void this.enqueueTx(() => this.sendBothArmsConcurrent(posPkt)).catch(() => {});
+          if (options.onProgress) {
+            try {
+              options.onProgress({
+                progressPercent: currentProgress,
+                elapsedMs,
+                remainingMs,
+              });
+            } catch (err) {
+              this.reportObserverError(err);
+            }
+          }
+        }
+        if (nextPct >= 100 && progressTimer !== null) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+      };
+      progressTimer = setInterval(tickProgress, progressIntervalMs);
+    };
+
+    if (hasTalkDuration) {
+      if (countdownSec > 0) {
+        countdownDelayTimer = setTimeout(() => {
+          countdownDelayTimer = null;
+          startTalkProgress();
+        }, countdownSec * 1000);
+      } else {
+        startTalkProgress();
+      }
+    }
+
+    return {
+      get isActive() { return active; },
+      get text() { return currentText; },
+      get progressPercent() { return currentProgress; },
+      updateText: async (nextText: string, updateOptions: NativeTeleprompterUpdateOptions = {}) => {
+        if (!active) return;
+        currentText = nextText;
+        if (updateOptions.progressPercent !== undefined && Number.isFinite(updateOptions.progressPercent)) {
+          currentProgress = Math.max(0, Math.min(100, Math.round(updateOptions.progressPercent)));
+        }
+        if (updateOptions.markPosition !== undefined && Number.isFinite(updateOptions.markPosition)) {
+          currentMark = Math.max(0, Math.min(0xffff, Math.floor(updateOptions.markPosition)));
+        }
+        const nextSeq = (this.teleprompterSeq = (this.teleprompterSeq + 1) & 0xff);
+        const pkts = buildTeleprompterTextPackets(
+          currentText,
+          {
+            ...updateOptions,
+            progressPercent: currentProgress,
+            markPosition: currentMark,
+          },
+          nextSeq,
+        );
+        await this.enqueueTx(async () => {
+          for (const pkt of pkts) {
+            await this.sendBothArmsConcurrent(pkt);
+          }
+        });
+      },
+      setPosition: async (progressPercent: number, markPosition = currentMark) => {
+        if (!active) return;
+        if (Number.isFinite(progressPercent)) {
+          currentProgress = Math.max(0, Math.min(100, Math.round(progressPercent)));
+        }
+        if (Number.isFinite(markPosition)) {
+          currentMark = Math.max(0, Math.min(0xffff, Math.floor(markPosition)));
+        }
+        const nextSeq = (this.teleprompterSeq = (this.teleprompterSeq + 1) & 0xff);
+        const pkt = buildTeleprompterPositionPacket(currentProgress, currentMark, nextSeq);
+        await this.enqueueTx(() => this.sendBothArmsConcurrent(pkt));
+      },
+      stop: async (clear = true) => {
+        const wasActive = active;
+        cleanup();
+        if (!wasActive) return;
+        const exitSeq = (this.teleprompterSeq = (this.teleprompterSeq + 1) & 0xff);
+        await this.enqueueTx(async () => {
+          await this.sendBothArmsConcurrent(buildTeleprompterExitPacket(exitSeq));
+          if (clear) await this.sendBothArms(buildClearPacket());
+        });
       },
     };
   }
@@ -794,7 +1070,7 @@ export class EvenG1Client {
     });
   }
 
-  /** Adds or updates a persistent Quick Note (`0x1E`) in slot `1..4`. */
+  /** Sets or cancels a persistent Quick Note (`0x1E`) in slot `1..4`. */
   async setQuickNote(slot: QuickNoteSlot, title: string, text: string): Promise<void> {
     const packet = buildQuickNoteAddPacket(slot, title, text);
     await this.enqueueTx(() => this.sendBothArms(packet));
@@ -804,6 +1080,253 @@ export class EvenG1Client {
   async deleteQuickNote(slot: QuickNoteSlot): Promise<void> {
     const packet = buildQuickNoteDeletePacket(slot);
     await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /**
+   * Opens the firmware's native low-flicker live-streaming text channel (`0x52` / `0x53`),
+   * used for real-time captions and streaming AI replies. Keeps the trailing wrapped rows visible
+   * and pulses the `0x53` keepalive every 5 seconds so the firmware 30s timer does not expire.
+   */
+  async startLiveText(
+    initialText = '',
+    options: LiveTextOptions = {},
+  ): Promise<LiveTextController> {
+    this.clearActiveDisplay();
+
+    const clearFirst = options.clearFirst ?? true;
+    const rawInitDelay = options.initDelayMs ?? 120;
+    const initDelayMs = Number.isFinite(rawInitDelay)
+      ? Math.max(0, Math.floor(rawInitDelay))
+      : 120;
+    const rawKeepalive = options.keepaliveIntervalMs ?? 5000;
+    const keepaliveIntervalMs = Number.isFinite(rawKeepalive)
+      ? Math.max(0, Math.floor(rawKeepalive))
+      : 5000;
+
+    let currentText = initialText;
+    let active = true;
+    let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+
+    const cleanup = () => {
+      active = false;
+      if (keepaliveTimer !== null) {
+        clearInterval(keepaliveTimer);
+        keepaliveTimer = null;
+      }
+      if (this.activeDisplayCleanup === cleanup) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+
+    const waitSettle = async () => {
+      if (initDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, initDelayMs));
+      }
+    };
+
+    await this.enqueueTx(async () => {
+      if (clearFirst) {
+        await this.sendBothArms(buildClearPacket(), true);
+        await waitSettle();
+      }
+      if (this.arms.right?.device.gatt?.connected) {
+        await this.writeArm('right', buildLiveTextDashboardProbePacket());
+      }
+      await this.sendBothArms(buildLiveTextInitPacket(), false);
+      await waitSettle();
+      this.liveTextSeq = 1;
+    });
+
+    const pushText = async (text: string) => {
+      const { packets, nextSeq } = buildLiveTextPackets(text, this.liveTextSeq, {
+        ...options,
+        flags: options.flags ?? 0x00,
+      });
+      this.liveTextSeq = nextSeq === 0 ? 1 : nextSeq;
+      await this.enqueueTx(async () => {
+        for (const packet of packets) {
+          await this.sendBothArmsConcurrent(packet);
+        }
+      });
+    };
+
+    if (currentText) {
+      await pushText(currentText);
+    }
+
+    this.activeDisplayCleanup = cleanup;
+    if (keepaliveIntervalMs > 0) {
+      keepaliveTimer = setInterval(() => {
+        if (!active) return;
+        this.liveKeepaliveSeq = (this.liveKeepaliveSeq + 1) & 0xff;
+        const packet = buildLiveTextKeepalivePacket(this.liveKeepaliveSeq);
+        void this.enqueueTx(() => this.sendBothArms(packet, false)).catch(() => {});
+      }, keepaliveIntervalMs);
+    }
+
+    return {
+      get isActive() { return active; },
+      get text() { return currentText; },
+      update: async (nextText: string) => {
+        if (!active) return;
+        currentText = nextText;
+        await pushText(currentText);
+      },
+      append: async (delta: string) => {
+        if (!active || !delta) return;
+        currentText = currentText ? `${currentText}${delta}` : delta;
+        await pushText(currentText);
+      },
+      stop: async (clear = false) => {
+        cleanup();
+        if (clear) await this.clearScreen();
+      },
+    };
+  }
+
+  /** Pushes structured calendar / schedule records (`0x06 sub 0x03`) to the dashboard widget. */
+  async setDashboardSchedule(
+    records: DashboardScheduleItem[],
+    options: DashboardWidgetOptions = {},
+  ): Promise<void> {
+    const seq = (this.timeSeq = (this.timeSeq + 1) & 0xff);
+    const packet = buildDashboardSchedulePacket(records, options, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Pushes structured stocks entries (`0x06 sub 0x04`) to the dashboard widget. */
+  async setDashboardStocks(
+    items: DashboardStockItem[],
+    options: DashboardWidgetOptions = {},
+  ): Promise<void> {
+    const seq = (this.timeSeq = (this.timeSeq + 1) & 0xff);
+    const packet = buildDashboardStocksPacket(items, options, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Sets and persists dashboard display mode and custom area (`0x06 sub 0x06`). */
+  async setDashboardLayout(displayMode: number, area = 0): Promise<void> {
+    const seq = (this.timeSeq = (this.timeSeq + 1) & 0xff);
+    const packet = buildDashboardLayoutPacket(displayMode, area, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /**
+   * Starts or cancels the firmware native countdown timer (`0x07`).
+   * Note: firmware 1.6.6 draws corrupted digits on `0x07` (hourglass + alarm still work);
+   * use `showScrollingText` + `createCountdownHeader()` for crisp legible timers on fw 1.6.6.
+   */
+  async setHardwareCountdown(seconds: number, enabled = true): Promise<void> {
+    const packet = buildHardwareCountdownPacket(seconds, enabled);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Configures firmware notification auto-display mode and dwell time (`0x4F`). */
+  async setNotificationAutoDisplay(mode: number, staySeconds = 5): Promise<void> {
+    const packet = buildNotificationAutoDisplayPacket(mode, staySeconds);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Enables or disables temple long-press recognition (`0x26 sub 0x07`). */
+  async setLongPressEnabled(enabled: boolean): Promise<void> {
+    const seq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const packet = buildLongPressEnablePacket(enabled, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /** Enables or disables automatic dashboard mic activation on head-up (`0x26 sub 0x08`). */
+  async setHeadUpMicDisabled(disabled: boolean): Promise<void> {
+    const seq = (this.settingsSeq = (this.settingsSeq + 1) & 0xff);
+    const packet = buildHeadUpMicDisablePacket(disabled, seq);
+    await this.enqueueTx(() => this.sendBothArms(packet));
+  }
+
+  /**
+   * Sends Bluetooth unpair (`0x47`) to one or both connected arms and disconnects.
+   * Warning: re-pairing after unpair requires placing the glasses in the plugged-in charging case for ~5s.
+   */
+  async unpair(side: ArmSide | 'both' = 'both'): Promise<void> {
+    const packet = buildUnpairPacket();
+    if (side === 'both') {
+      await this.enqueueTx(() => this.sendBothArms(packet));
+      this.disconnect();
+      return;
+    }
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, packet));
+    this.detachArm(side, true);
+    if (this.connectionState.status === 'disconnected') {
+      this.stopHeartbeat();
+    }
+    this.emit('connectionChange', this.connectionState);
+  }
+
+  /** Queries current brightness level & auto-brightness flag (`0x29`); result arrives via `'brightness'` event. */
+  async requestBrightness(side: ArmSide = 'right'): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildBrightnessQueryPacket()));
+  }
+
+  /** Queries current display height & depth (`0x3B`); result arrives via `'displayPosition'` event. */
+  async requestDisplayPosition(side: ArmSide = 'right'): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildDisplayPositionQueryPacket()));
+  }
+
+  /** Queries per-lens system status & active screen ID (`0x39`); result arrives via `'systemStatus'` event. */
+  async requestSystemStatus(side: ArmSide = 'right'): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildSystemStatusQueryPacket()));
+  }
+
+  /** Queries glasses or device serial number (`0x33` / `0x34`); result arrives via `'serialNumber'` event. */
+  async requestSerialNumber(
+    kind: 'glasses' | 'device' = 'glasses',
+    side: ArmSide = 'right',
+  ): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildSerialNumberQueryPacket(kind)));
+  }
+
+  /** Queries device firmware revisions & battery (`0x2C`); emits `'battery'` and (on full frames) `'deviceInfo'`. */
+  async requestDeviceInfo(
+    side: ArmSide = 'right',
+    platform: 'android' | 'ios' = 'android',
+  ): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildDeviceInfoQueryPacket(platform)));
+  }
+
+  /** Queries hardware settings via `0x3F` (double-tap, brightness %, long-press, head-up mic); arrives on `'hardwareSetting'`. */
+  async requestHardwareSetting(sub: HardwareSettingSub, side: ArmSide = 'right'): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildHardwareSettingQueryPacket(sub)));
+  }
+
+  /** Sends any single-byte readback opcode (`0x29..0x3E`); generic responses arrive on `'readback'`. */
+  async requestReadback(opcode: number, side: ArmSide = 'right'): Promise<void> {
+    assertArmSide(side);
+    await this.enqueueTx(() => this.writeArm(side, buildReadbackQueryPacket(opcode)));
+  }
+
+  /**
+   * Queries current device state (battery/firmware, silent mode, brightness, display position,
+   * system status, and hardware settings) so companion UIs can populate controls from live hardware state.
+   */
+  async syncState(side?: ArmSide): Promise<void> {
+    const targetSide: ArmSide =
+      side ?? (this.arms.right?.device.gatt?.connected ? 'right' : 'left');
+    assertArmSide(targetSide);
+    await this.enqueueTx(async () => {
+      await this.writeArm(targetSide, buildBatteryQueryPacket());
+      await this.writeArm(targetSide, buildSilentModeQueryPacket());
+      await this.writeArm(targetSide, buildBrightnessQueryPacket());
+      await this.writeArm(targetSide, buildDisplayPositionQueryPacket());
+      await this.writeArm(targetSide, buildSystemStatusQueryPacket());
+      await this.writeArm(targetSide, buildHardwareSettingQueryPacket('doubleTap'));
+      await this.writeArm(targetSide, buildHardwareSettingQueryPacket('longPressEnabled'));
+      await this.writeArm(targetSide, buildHardwareSettingQueryPacket('headUpMicDisabled'));
+    });
   }
 
   /**
@@ -1139,7 +1662,14 @@ export class EvenG1Client {
     await this.enqueueTx(() => this.writeArm(targetSide, buildMicControlPacket(false)));
   }
 
-  /** Low-level escape hatch to write a raw packet to `'left'`, `'right'`, or `'both'` arms. */
+  /**
+   * Low-level escape hatch to write a raw packet to `'left'`, `'right'`, or `'both'` arms.
+   *
+   * WARNING — Avoid destructive / recovery-hazardous firmware opcodes unless performing hardware recovery:
+   * - `0x4A` with bit 0 set: switches the lens into DFU bootloader mode.
+   * - `0x26` sub `0x01`: triggers factory user-data reset.
+   * - `0x05` / `0x26` sub `0x03`, `0x06`: factory debug & production calibration commands.
+   */
   async sendRawCommand(packet: Uint8Array, options: RawCommandOptions = {}): Promise<void> {
     const target = options.target ?? 'both';
     if (target !== 'both') {
@@ -1166,6 +1696,7 @@ export class EvenG1Client {
     mode: 'static' | 'interactive' | 'streaming',
     currentPage: number,
     totalPages: number,
+    concurrent = false,
   ): Promise<void> {
     const packets = buildTextPackets({
       text,
@@ -1177,9 +1708,24 @@ export class EvenG1Client {
 
     await this.enqueueTx(async () => {
       for (const packet of packets) {
-        await this.sendBothArms(packet, true);
+        if (concurrent) {
+          await this.sendBothArmsConcurrent(packet);
+        } else {
+          await this.sendBothArms(packet, true);
+        }
       }
     });
+  }
+
+  /**
+   * Sends a packet to left and right arms concurrently so binocular updates hit
+   * both lenses without an inter-eye ACK stall.
+   */
+  private async sendBothArmsConcurrent(packet: Uint8Array): Promise<void> {
+    const writes: Array<Promise<void>> = [];
+    if (this.arms.left) writes.push(this.writeArm('left', packet));
+    if (this.arms.right) writes.push(this.writeArm('right', packet));
+    await Promise.all(writes);
   }
 
   /**
@@ -1262,17 +1808,92 @@ export class EvenG1Client {
       case 'longPressEnd':
         this.emit('longPressEnd', { side: decoded.side });
         break;
+      case 'doubleTapAction':
+        this.emit('doubleTapAction', { side: decoded.side });
+        break;
+      case 'quickNotePress':
+        this.emit('quickNotePress', {
+          side: decoded.side,
+          seq: decoded.seq,
+          variant: decoded.variant,
+          records: decoded.records,
+        });
+        break;
       case 'headTilt':
         this.emit('headTilt', { side: decoded.side, direction: decoded.direction });
         break;
       case 'wearState':
         this.emit('wearState', { side: decoded.side, worn: decoded.worn });
         break;
+      case 'caseState':
+        this.emit('caseState', {
+          side: decoded.side,
+          docked: decoded.docked,
+          lidOpen: decoded.lidOpen,
+        });
+        break;
+      case 'chargingState':
+        this.emit('chargingState', { side: decoded.side, charging: decoded.charging });
+        break;
+      case 'caseChargingState':
+        this.emit('caseChargingState', { side: decoded.side, charging: decoded.charging });
+        break;
+      case 'caseBattery':
+        this.emit('caseBattery', { side: decoded.side, percent: decoded.percent });
+        break;
       case 'battery':
         this.emit('battery', { side: decoded.side, percent: decoded.percent });
+        if (decoded.deviceInfo) {
+          this.emit('deviceInfo', { side: decoded.side, ...decoded.deviceInfo });
+        }
         break;
       case 'silentMode':
         this.emit('silentMode', { side: decoded.side, enabled: decoded.enabled });
+        break;
+      case 'brightness':
+        this.emit('brightness', {
+          side: decoded.side,
+          level: decoded.level,
+          ...(decoded.auto !== undefined ? { auto: decoded.auto } : {}),
+        });
+        break;
+      case 'displayPosition':
+        this.emit('displayPosition', {
+          side: decoded.side,
+          height: decoded.height,
+          depth: decoded.depth,
+          raw: decoded.raw,
+        });
+        break;
+      case 'systemStatus':
+        this.emit('systemStatus', {
+          side: decoded.side,
+          idle: decoded.idle,
+          screenId: decoded.screenId,
+          raw: decoded.raw,
+        });
+        break;
+      case 'serialNumber':
+        this.emit('serialNumber', {
+          side: decoded.side,
+          kind: decoded.kind,
+          serial: decoded.serial,
+          raw: decoded.raw,
+        });
+        break;
+      case 'hardwareSetting':
+        this.emit('hardwareSetting', {
+          side: decoded.side,
+          sub: decoded.sub,
+          value: decoded.value,
+        });
+        break;
+      case 'readback':
+        this.emit('readback', {
+          side: decoded.side,
+          opcode: decoded.opcode,
+          payload: decoded.payload,
+        });
         break;
       case 'audioData':
         this.emit('audioData', {

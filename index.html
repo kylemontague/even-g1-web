@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#0b0f14">
   <title>even-g1-web — Web Bluetooth SDK for Even Realities G1</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <meta name="description" content="Minimal, zero-dependency Web Bluetooth TypeScript SDK for Even Realities G1 smart glasses. Dual-arm BLE orchestration, display strategies, and touch/sensor events.">
   <style>
     :root {
@@ -1315,7 +1319,7 @@
     <section class="hero">
       <div class="container hero-grid">
         <div>
-          <span class="eyebrow">v0.3.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
+          <span class="eyebrow">v0.4.0 &middot; Zero-Dependency Web Bluetooth SDK</span>
           <h1 id="main-content" tabindex="-1">Control Even Realities G1 glasses directly from the browser.</h1>
           <p class="hero-lead">
             A minimal, hardened TypeScript SDK for dual-arm Nordic UART Service (NUS) communication,
@@ -1330,6 +1334,8 @@
             </a>
             <a class="btn" href="#quickstart">Quick Start</a>
             <a class="btn" href="https://github.com/kylemontague/even-g1-web" rel="noopener noreferrer">View on GitHub</a>
+            <button type="button" class="btn" id="btn-install-app" hidden>Install App (PWA)</button>
+            <span id="install-app-status" class="field-hint" role="status" aria-live="polite" hidden></span>
           </div>
         </div>
 
@@ -1383,8 +1389,9 @@
           </div>
 
           <details id="pairing-guide" class="pairing-guide" open>
-            <summary>First-time setup: Put your Even G1 into pairing mode (4 steps)</summary>
+            <summary>First-time setup &amp; Chrome Web Bluetooth flags (5 steps)</summary>
             <ol>
+              <li><strong>Enable Chrome Web Bluetooth flags (recommended):</strong> On desktop Chrome, open <code>chrome://flags/#enable-experimental-web-platform-features</code> and <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>, enable both, and relaunch Chrome (or install this page as a PWA) for reliable GATT pairing and persistent <strong>Silent Reconnect</strong> across reloads.</li>
               <li><strong>Disconnect other hosts:</strong> Turn off Bluetooth on your phone (or disconnect/forget the G1 from the Even app) so it isn't holding the BLE link.</li>
               <li><strong>Dock &amp; charge (5 seconds):</strong> Fold the glasses (<strong>left temple first</strong>), place them into the charging case, plug the case into USB-C power, and wait <strong>5 seconds</strong>.</li>
               <li><strong>Open the case lid:</strong> Open the lid and keep the glasses inside the open case so both arms enter BLE pairing mode and accept a new host.</li>
@@ -1441,6 +1448,14 @@
                             <input type="radio" id="mode-opt-scrolling" name="displayMode" value="scrolling">
                             <label for="mode-opt-scrolling">Scrolling (0x31 Teleprompter)</label>
                           </div>
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-live" name="displayMode" value="live">
+                            <label for="mode-opt-live">Native Live Stream (0x52 / 0x53)</label>
+                          </div>
+                          <div class="choice-row">
+                            <input type="radio" id="mode-opt-native-tp" name="displayMode" value="teleprompter">
+                            <label for="mode-opt-native-tp">Native Teleprompter (0x09 &mdash; clock + icon + progress)</label>
+                          </div>
                         </div>
                       </fieldset>
 
@@ -1494,12 +1509,66 @@ Double-tap either temple to clear the display.</textarea>
                         <div class="field-row">
                           <div class="choice-row">
                             <input type="checkbox" id="g1-header-countdown" name="headerCountdown">
-                            <label for="g1-header-countdown">Fixed countdown header (10min → 2:59 style)</label>
+                            <label for="g1-header-countdown">Fixed countdown header (10min &rarr; 2:55, 2:50&hellip; every 5s)</label>
                           </div>
                           <div class="field">
                             <label for="g1-header-minutes">Countdown minutes</label>
                             <input type="number" id="g1-header-minutes" min="1" max="120" step="1" value="3">
                           </div>
+                        </div>
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-scroll-voice" name="scrollVoice">
+                          <label for="g1-scroll-voice">Voice-following progress via G1 mic + Web Speech API (Chromium 135+)</label>
+                        </div>
+                      </fieldset>
+
+                      <fieldset class="control-group" id="opt-live" hidden>
+                        <legend>Live stream options (0x52 / 0x53)</legend>
+                        <span class="field-hint">
+                          Drives the firmware&rsquo;s 3-row (~43 chars/row) live caption &amp; AI reply renderer with a 5s <code>0x53</code> keepalive. Edits in the textarea update the glasses live while active.
+                        </span>
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-live-paced" name="livePaced" checked>
+                          <label for="g1-live-paced">Stream textarea word-by-word (demo pacing, 2 words / 220 ms)</label>
+                        </div>
+                      </fieldset>
+
+                      <fieldset class="control-group" id="opt-native-tp" hidden>
+                        <legend>Native firmware teleprompter (0x09 / 0x25 sub 0x04)</legend>
+                        <span class="field-hint">
+                          Renders the firmware&rsquo;s built-in 2-column teleprompter: left clock &amp; mode/mic icon, 5-line text window (up to 512 B), and right progress bar.
+                        </span>
+                        <div class="field-row">
+                          <div class="field">
+                            <label for="g1-tp-mode">Left-column firmware icon mode</label>
+                            <select id="g1-tp-mode" name="tpMode">
+                              <option value="manual" selected>Manual (0x00)</option>
+                              <option value="auto">Auto-scroll icon (0x01)</option>
+                              <option value="ai">AI dynamic mic icon (0x02)</option>
+                            </select>
+                          </div>
+                          <div class="field">
+                            <label for="g1-tp-countdown">Start countdown (0&ndash;15s)</label>
+                            <input type="number" id="g1-tp-countdown" name="tpCountdown" min="0" max="15" value="0">
+                          </div>
+                        </div>
+                        <div class="field-row">
+                          <div class="choice-row">
+                            <input type="checkbox" id="g1-tp-ambient-bar" name="tpAmbientBar" checked>
+                            <label for="g1-tp-ambient-bar">Drive right progress bar from talk duration (0% &rarr; 100%)</label>
+                          </div>
+                          <div class="field">
+                            <label for="g1-tp-duration">Talk duration (minutes)</label>
+                            <input type="number" id="g1-tp-duration" name="tpDurationMinutes" min="0.5" max="120" step="0.5" value="3">
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label for="g1-tp-progress">Right-bar progress (<output for="g1-tp-progress" id="g1-tp-progress-val">0</output>%)</label>
+                          <input type="range" id="g1-tp-progress" name="tpProgress" min="0" max="100" value="0">
+                        </div>
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-tp-highlight" name="tpHighlight">
+                          <label for="g1-tp-highlight">Use dark-light split highlight (0x09 sub 0x07 on updates)</label>
                         </div>
                       </fieldset>
 
@@ -1517,6 +1586,14 @@ Double-tap either temple to clear the display.</textarea>
                         <div class="preset-row" id="g1-scroller-bar" hidden>
                           <button type="button" class="btn btn-sm" id="g1-toggle-scroll">Pause</button>
                           <button type="button" class="btn btn-sm" id="g1-stop-scroll">Stop Scrolling</button>
+                          <span class="field-hint" id="g1-scroll-progress" aria-live="polite"></span>
+                        </div>
+                        <div class="preset-row" id="g1-live-bar" hidden>
+                          <button type="button" class="btn btn-sm" id="g1-stop-live">Stop Live Stream</button>
+                        </div>
+                        <div class="preset-row" id="g1-tp-bar" hidden>
+                          <button type="button" class="btn btn-sm" id="g1-tp-update-btn">Update Text (0x09 0x03)</button>
+                          <button type="button" class="btn btn-sm" id="g1-tp-stop-btn">Exit Teleprompter (0x09 0x05)</button>
                         </div>
                         <span class="session-status" id="g1-session-status" aria-live="polite"></span>
                       </div>
@@ -1534,6 +1611,7 @@ Double-tap either temple to clear the display.</textarea>
                           <div class="preset-row">
                             <button type="button" class="btn btn-sm" id="bmp-preset-flow">Flowchart</button>
                             <button type="button" class="btn btn-sm" id="bmp-preset-chart">Bar Chart</button>
+                            <button type="button" class="btn btn-sm" id="bmp-preset-vector">Vector HUD</button>
                             <button type="button" class="btn btn-sm" id="bmp-preset-grid">Test Grid</button>
                             <button type="button" class="btn btn-sm" id="bmp-canvas-clear">Blank</button>
                           </div>
@@ -1672,6 +1750,30 @@ Double-tap either temple to clear the display.</textarea>
                         <button type="button" class="btn" id="g1-note-delete-btn">Delete Slot</button>
                       </div>
                     </form>
+
+                    <hr class="form-divider">
+
+                    <h3>Notification Dwell (0x4F) &amp; Native Timer (0x07)</h3>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="g1-notify-stay">Auto-display dwell (seconds)</label>
+                        <input type="number" id="g1-notify-stay" name="notifyStaySeconds" min="1" max="60" value="5">
+                      </div>
+                      <div class="hw-row" style="align-self: end;">
+                        <button type="button" class="btn btn-sm" id="g1-apply-notify-dwell">Set Auto-Display (0x4F)</button>
+                      </div>
+                    </div>
+                    <div class="field-row" style="margin-block-start: 0.5rem;">
+                      <div class="field">
+                        <label for="g1-timer-seconds">Native countdown timer (seconds)</label>
+                        <input type="number" id="g1-timer-seconds" name="timerSeconds" min="1" max="86400" value="60">
+                      </div>
+                      <div class="hw-row" style="align-self: end;">
+                        <button type="button" class="btn btn-sm" id="g1-timer-start">Start Timer (0x07)</button>
+                        <button type="button" class="btn btn-sm" id="g1-timer-stop">Cancel Timer</button>
+                      </div>
+                    </div>
+                    <span class="field-hint">Note: Firmware 1.6.6 renders corrupted digits on native <code>0x07</code> (alarm/clear still run); use Scrolling Countdown Header for crisp legible timers.</span>
                   </div>
                 </div>
 
@@ -1765,6 +1867,8 @@ Double-tap either temple to clear the display.</textarea>
                       </div>
                       <div class="form-actions">
                         <button type="submit" class="btn">Sync Time &amp; Weather (0x06)</button>
+                        <button type="button" class="btn" id="g1-push-schedule-btn">Push Sample Schedule (0x06 0x03)</button>
+                        <button type="button" class="btn" id="g1-push-stocks-btn">Push Sample Stocks (0x06 0x04)</button>
                       </div>
                     </form>
                   </div>
@@ -1834,7 +1938,44 @@ Double-tap either temple to clear the display.</textarea>
                         </div>
                         <button type="button" class="btn btn-sm" id="g1-apply-wear">Apply</button>
                       </div>
+                      <div class="hw-row">
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-longpress-enable" name="longPressEnabled" checked>
+                          <label for="g1-longpress-enable">Long-press events (0x26 0x07)</label>
+                        </div>
+                        <button type="button" class="btn btn-sm" id="g1-apply-longpress">Apply</button>
+                      </div>
+                      <div class="hw-row">
+                        <div class="choice-row">
+                          <input type="checkbox" id="g1-headup-mic-disable" name="headUpMicDisabled">
+                          <label for="g1-headup-mic-disable">Disable head-up dashboard mic (0x26 0x08)</label>
+                        </div>
+                        <button type="button" class="btn btn-sm" id="g1-apply-headup-mic">Apply</button>
+                      </div>
                     </form>
+
+                    <hr class="form-divider">
+
+                    <h3>Raw Command Escape Hatch (<code>sendRawCommand</code>)</h3>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="g1-raw-hex">Hex bytes (e.g. <code>39</code> or <code>2c 01</code>)</label>
+                        <input type="text" id="g1-raw-hex" name="rawHex" placeholder="39">
+                      </div>
+                      <div class="field">
+                        <label for="g1-raw-target">Target arm</label>
+                        <select id="g1-raw-target" name="rawTarget">
+                          <option value="both" selected>both</option>
+                          <option value="right">right</option>
+                          <option value="left">left</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="form-actions" style="margin-block-start: 0.5rem;">
+                      <button type="button" class="btn btn-sm" id="g1-send-raw-btn">Send Raw Packet</button>
+                      <button type="button" class="btn btn-sm" id="g1-unpair-btn">Bluetooth Unpair (0x47)</button>
+                    </div>
+                    <span class="field-hint"><strong>Warning (Do Not Send arbitrarily):</strong> <code>0x4A</code> (bit 0) enters DFU bootloader, <code>0x26 0x06 00 seq 01</code> resets user data, and <code>0x05</code> triggers factory debug modes.</span>
 
                     <hr class="form-divider">
 
@@ -1897,6 +2038,10 @@ Double-tap either temple to clear the display.</textarea>
                     <div class="choice-row" style="margin-block-start: 0.5rem;">
                       <input type="checkbox" id="g1-pcm-prime-display" name="pcmPrimeDisplay" checked>
                       <label for="g1-pcm-prime-display">Prime lenses with &ldquo;Listening...&rdquo; (0x4E) before opening mic (avoids near-silence on idle dashboard)</label>
+                    </div>
+                    <div class="choice-row" id="g1-pcm-mirror-row" style="margin-block-start: 0.45rem;" hidden>
+                      <input type="checkbox" id="g1-pcm-mirror-glasses" name="pcmMirrorGlasses" checked>
+                      <label for="g1-pcm-mirror-glasses">Stream live transcript onto glasses (0x52 / 0x53)</label>
                     </div>
                     <div class="form-actions" style="margin-block-start: 0.65rem;">
                       <button type="button" class="btn btn-primary" id="g1-pcm-toggle">Start PCM Stream</button>
@@ -1975,6 +2120,10 @@ Double-tap either temple to clear the display.</textarea>
                     <span class="battery-readout" id="g1-batt-left-val">L: --%</span>
                     <button type="button" class="btn btn-sm" id="g1-batt-right-btn">Battery (Right)</button>
                     <span class="battery-readout" id="g1-batt-right-val">R: --%</span>
+                  </div>
+                  <div class="hw-row">
+                    <button type="button" class="btn btn-sm" id="g1-sync-state-btn">Sync Hardware State (0x29..0x3F)</button>
+                    <span class="battery-readout" id="g1-case-status" aria-live="polite">Case: --</span>
                   </div>
                 </fieldset>
               </div>
@@ -2297,6 +2446,134 @@ Double-tap either temple to clear the display.</textarea>
 <span class="tok-pun">}</span></code></pre>
             </div>
           </div>
+
+          <div class="example-block">
+            <h3>8. Recipe: Live Captions Directly on the Lenses (<code>0x52</code> / <code>0x53</code>)</h3>
+            <p class="field-hint">Uses <code>startLiveText()</code>&rsquo;s native low-flicker streaming channel so spoken words stream directly onto the glasses HUD (throttled safely for BLE bandwidth).</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-captions" aria-label="Copy live captions recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-captions"><span class="tok-kw">const</span> <span class="tok-var">live</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">startLiveText</span><span class="tok-pun">(</span><span class="tok-str">'Captions active...'</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">visibleRows</span><span class="tok-pun">:</span> <span class="tok-num">3</span> <span class="tok-pun">});</span>
+<span class="tok-kw">let</span> <span class="tok-var">lastPush</span> <span class="tok-pun">=</span> <span class="tok-num">0</span><span class="tok-pun">;</span>
+
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">onresult</span> <span class="tok-pun">=</span> <span class="tok-pun">(</span><span class="tok-var">event</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">const</span> <span class="tok-var">transcript</span> <span class="tok-pun">=</span> <span class="tok-cls">Array</span><span class="tok-pun">.</span><span class="tok-fn">from</span><span class="tok-pun">(</span><span class="tok-var">event</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">,</span> <span class="tok-pun">(</span><span class="tok-var">r</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">r</span><span class="tok-pun">[</span><span class="tok-num">0</span><span class="tok-pun">].</span><span class="tok-prop">transcript</span><span class="tok-pun">).</span><span class="tok-fn">join</span><span class="tok-pun">(</span><span class="tok-str">' '</span><span class="tok-pun">).</span><span class="tok-fn">trim</span><span class="tok-pun">();</span>
+  <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-cls">Date</span><span class="tok-pun">.</span><span class="tok-fn">now</span><span class="tok-pun">() -</span> <span class="tok-var">lastPush</span> <span class="tok-pun">&gt;</span> <span class="tok-num">220</span><span class="tok-pun">)</span> <span class="tok-pun">{</span>
+    <span class="tok-var">lastPush</span> <span class="tok-pun">=</span> <span class="tok-cls">Date</span><span class="tok-pun">.</span><span class="tok-fn">now</span><span class="tok-pun">();</span>
+    <span class="tok-kw">void</span> <span class="tok-var">live</span><span class="tok-pun">.</span><span class="tok-fn">update</span><span class="tok-pun">(</span><span class="tok-var">transcript</span><span class="tok-pun">);</span>
+  <span class="tok-pun">}</span>
+<span class="tok-pun">};</span>
+<span class="tok-cm">// Stop captions &amp; clear lenses: await live.stop(true);</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>9. Recipe: Voice-Following Speaker Teleprompter</h3>
+            <p class="field-hint">Combines <code>showScrollingText({ autoAdvance: false })</code>, <code>matchTeleprompterProgress()</code>, TouchBar tap pause/resume, and wear detection.</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-teleprompter" aria-label="Copy voice-following teleprompter recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-teleprompter"><span class="tok-kw">import</span> <span class="tok-pun">{</span> <span class="tok-fn">createCountdownHeader</span><span class="tok-pun">,</span> <span class="tok-fn">matchTeleprompterProgress</span> <span class="tok-pun">}</span> <span class="tok-kw">from</span> <span class="tok-str">'even-g1-web'</span><span class="tok-pun">;</span>
+
+<span class="tok-kw">const</span> <span class="tok-var">scroller</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showScrollingText</span><span class="tok-pun">(</span><span class="tok-var">scriptText</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
+  <span class="tok-prop">autoAdvance</span><span class="tok-pun">:</span> <span class="tok-kw">false</span><span class="tok-pun">,</span>
+  <span class="tok-prop">headerLine</span><span class="tok-pun">:</span> <span class="tok-fn">createCountdownHeader</span><span class="tok-pun">({</span> <span class="tok-prop">totalMs</span><span class="tok-pun">:</span> <span class="tok-num">5</span> <span class="tok-pun">*</span> <span class="tok-num">60_000</span> <span class="tok-pun">}),</span>
+  <span class="tok-fn">onLineChange</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">lineIndex</span><span class="tok-pun">,</span> <span class="tok-prop">totalLines</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-fn">updateProgressUi</span><span class="tok-pun">(</span><span class="tok-var">lineIndex</span><span class="tok-pun">,</span> <span class="tok-var">totalLines</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-cm">// Advance teleprompter line as Web Speech recognizes words ahead of currentLineIndex</span>
+<span class="tok-var">recognition</span><span class="tok-pun">.</span><span class="tok-fn">onresult</span> <span class="tok-pun">=</span> <span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">const</span> <span class="tok-var">spoken</span> <span class="tok-pun">=</span> <span class="tok-cls">Array</span><span class="tok-pun">.</span><span class="tok-fn">from</span><span class="tok-pun">(</span><span class="tok-var">e</span><span class="tok-pun">.</span><span class="tok-prop">results</span><span class="tok-pun">,</span> <span class="tok-pun">(</span><span class="tok-var">r</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">r</span><span class="tok-pun">[</span><span class="tok-num">0</span><span class="tok-pun">].</span><span class="tok-prop">transcript</span><span class="tok-pun">).</span><span class="tok-fn">join</span><span class="tok-pun">(</span><span class="tok-str">' '</span><span class="tok-pun">);</span>
+  <span class="tok-kw">const</span> <span class="tok-var">nextIdx</span> <span class="tok-pun">=</span> <span class="tok-fn">matchTeleprompterProgress</span><span class="tok-pun">(</span><span class="tok-var">spoken</span><span class="tok-pun">,</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-prop">lines</span><span class="tok-pun">,</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-prop">currentLineIndex</span><span class="tok-pun">);</span>
+  <span class="tok-kw">if</span> <span class="tok-pun">(</span><span class="tok-var">nextIdx</span> <span class="tok-pun">&gt;</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-prop">currentLineIndex</span><span class="tok-pun">)</span> <span class="tok-kw">void</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-fn">jumpToLine</span><span class="tok-pun">(</span><span class="tok-var">nextIdx</span><span class="tok-pun">);</span>
+<span class="tok-pun">};</span>
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'wearState'</span><span class="tok-pun">,</span> <span class="tok-pun">({</span> <span class="tok-prop">worn</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">(</span><span class="tok-var">worn</span> <span class="tok-pun">?</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-fn">resume</span><span class="tok-pun">() :</span> <span class="tok-var">scroller</span><span class="tok-pun">.</span><span class="tok-fn">pause</span><span class="tok-pun">()));</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>10. Recipe: Crisp Vector HUD Graphics (<code>&lt;canvas&gt;</code> &rarr; <code>showBitmap</code>)</h3>
+            <p class="field-hint">Draw sharp vector sparklines, progress bars, or icons with <code>{ dither: 'none' }</code>; defaults apply 12 px safe margin/offset automatically.</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-vector" aria-label="Copy crisp vector HUD recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-vector"><span class="tok-kw">const</span> <span class="tok-var">canvas</span> <span class="tok-pun">=</span> <span class="tok-cls">Object</span><span class="tok-pun">.</span><span class="tok-fn">assign</span><span class="tok-pun">(</span><span class="tok-var">document</span><span class="tok-pun">.</span><span class="tok-fn">createElement</span><span class="tok-pun">(</span><span class="tok-str">'canvas'</span><span class="tok-pun">),</span> <span class="tok-pun">{</span> <span class="tok-prop">width</span><span class="tok-pun">:</span> <span class="tok-num">576</span><span class="tok-pun">,</span> <span class="tok-prop">height</span><span class="tok-pun">:</span> <span class="tok-num">136</span> <span class="tok-pun">});</span>
+<span class="tok-kw">const</span> <span class="tok-var">ctx</span> <span class="tok-pun">=</span> <span class="tok-var">canvas</span><span class="tok-pun">.</span><span class="tok-fn">getContext</span><span class="tok-pun">(</span><span class="tok-str">'2d'</span><span class="tok-pun">);</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">fillStyle</span> <span class="tok-pun">=</span> <span class="tok-str">'#000'</span><span class="tok-pun">;</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">fillRect</span><span class="tok-pun">(</span><span class="tok-num">0</span><span class="tok-pun">,</span> <span class="tok-num">0</span><span class="tok-pun">,</span> <span class="tok-num">576</span><span class="tok-pun">,</span> <span class="tok-num">136</span><span class="tok-pun">);</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">strokeStyle</span> <span class="tok-pun">=</span> <span class="tok-str">'#fff'</span><span class="tok-pun">;</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">fillStyle</span> <span class="tok-pun">=</span> <span class="tok-str">'#fff'</span><span class="tok-pun">;</span> <span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">lineWidth</span> <span class="tok-pun">=</span> <span class="tok-num">2</span><span class="tok-pun">;</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">strokeRect</span><span class="tok-pun">(</span><span class="tok-num">2</span><span class="tok-pun">,</span> <span class="tok-num">2</span><span class="tok-pun">,</span> <span class="tok-num">572</span><span class="tok-pun">,</span> <span class="tok-num">132</span><span class="tok-pun">);</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-prop">font</span> <span class="tok-pun">=</span> <span class="tok-str">'bold 18px monospace'</span><span class="tok-pun">;</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">fillText</span><span class="tok-pun">(</span><span class="tok-str">'PACE 4:18/km  |  HR 142'</span><span class="tok-pun">,</span> <span class="tok-num">20</span><span class="tok-pun">,</span> <span class="tok-num">34</span><span class="tok-pun">);</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">beginPath</span><span class="tok-pun">();</span>
+<span class="tok-pun">[</span><span class="tok-num">95</span><span class="tok-pun">,</span> <span class="tok-num">82</span><span class="tok-pun">,</span> <span class="tok-num">88</span><span class="tok-pun">,</span> <span class="tok-num">64</span><span class="tok-pun">,</span> <span class="tok-num">70</span><span class="tok-pun">,</span> <span class="tok-num">48</span><span class="tok-pun">,</span> <span class="tok-num">56</span><span class="tok-pun">,</span> <span class="tok-num">42</span><span class="tok-pun">].</span><span class="tok-fn">forEach</span><span class="tok-pun">((</span><span class="tok-var">y</span><span class="tok-pun">,</span> <span class="tok-var">i</span><span class="tok-pun">)</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">ctx</span><span class="tok-pun">[</span><span class="tok-var">i</span> <span class="tok-pun">?</span> <span class="tok-str">'lineTo'</span> <span class="tok-pun">:</span> <span class="tok-str">'moveTo'</span><span class="tok-pun">](</span><span class="tok-num">24</span> <span class="tok-pun">+</span> <span class="tok-var">i</span> <span class="tok-pun">*</span> <span class="tok-num">72</span><span class="tok-pun">,</span> <span class="tok-var">y</span><span class="tok-pun">));</span>
+<span class="tok-var">ctx</span><span class="tok-pun">.</span><span class="tok-fn">stroke</span><span class="tok-pun">();</span>
+
+<span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showBitmap</span><span class="tok-pun">(</span><span class="tok-var">canvas</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">dither</span><span class="tok-pun">:</span> <span class="tok-str">'none'</span> <span class="tok-pun">});</span> <span class="tok-cm">// Crisp bitmap with default 12px margin/offset</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>11. Recipe: Hold-to-Talk Voice Assistant (<code>longPressStart</code> / <code>longPressEnd</code>)</h3>
+            <p class="field-hint">Left-temple long-press (<code>0xF5 0x17</code> / <code>0x18</code>) is host-handled while disconnected from the phone app &mdash; use <code>setLongPressEnabled(true)</code> to ensure firmware forwards it.</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-assistant" aria-label="Copy hold-to-talk assistant recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-assistant"><span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">setLongPressEnabled</span><span class="tok-pun">(</span><span class="tok-kw">true</span><span class="tok-pun">);</span>
+
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'longPressStart'</span><span class="tok-pun">,</span> <span class="tok-kw">async</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showStaticText</span><span class="tok-pun">(</span><span class="tok-str">'Listening...'</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'streaming'</span> <span class="tok-pun">});</span>
+  <span class="tok-var">voiceSession</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-fn">startCaptureAndSpeech</span><span class="tok-pun">(</span><span class="tok-var">g1</span><span class="tok-pun">);</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">on</span><span class="tok-pun">(</span><span class="tok-str">'longPressEnd'</span><span class="tok-pun">,</span> <span class="tok-kw">async</span> <span class="tok-pun">()</span> <span class="tok-pun">=&gt;</span> <span class="tok-pun">{</span>
+  <span class="tok-kw">const</span> <span class="tok-var">question</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">voiceSession</span><span class="tok-pun">?.</span><span class="tok-fn">stop</span><span class="tok-pun">();</span>
+  <span class="tok-kw">const</span> <span class="tok-var">answer</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-fn">askModel</span><span class="tok-pun">(</span><span class="tok-var">question</span><span class="tok-pun">);</span>
+  <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">showPaginatedText</span><span class="tok-pun">(</span><span class="tok-var">answer</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">bindTouchNavigation</span><span class="tok-pun">:</span> <span class="tok-kw">true</span> <span class="tok-pun">});</span>
+<span class="tok-pun">});</span></code></pre>
+            </div>
+          </div>
+
+          <div class="example-block">
+            <h3>12. Recipe: Native Firmware Teleprompter (<code>0x09</code> / <code>0x25 sub 0x04</code>)</h3>
+            <p class="field-hint">Uses the glasses&rsquo; built-in 2-column teleprompter layout (left clock + icon, 5-line script window, and right progress bar) without <code>0x4E</code> jitter.</p>
+            <div class="copyable">
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="code-recipe-native-tp" aria-label="Copy native teleprompter recipe">
+                  <svg class="icon-copy" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <svg class="icon-check" aria-hidden="true" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+              <pre tabindex="0"><code id="code-recipe-native-tp"><span class="tok-kw">const</span> <span class="tok-var">tp</span> <span class="tok-pun">=</span> <span class="tok-kw">await</span> <span class="tok-var">g1</span><span class="tok-pun">.</span><span class="tok-fn">startTeleprompter</span><span class="tok-pun">(</span><span class="tok-var">scriptWindow</span><span class="tok-pun">,</span> <span class="tok-pun">{</span>
+  <span class="tok-prop">mode</span><span class="tok-pun">:</span> <span class="tok-str">'ai'</span><span class="tok-pun">,</span>                <span class="tok-cm">// Left column: clock + mic wave + elapsed H:MM:SS</span>
+  <span class="tok-prop">talkDurationMs</span><span class="tok-pun">:</span> <span class="tok-num">3</span> <span class="tok-pun">*</span> <span class="tok-num">60_000</span><span class="tok-pun">,</span> <span class="tok-cm">// Far-right progress bar fills 0% -&gt; 100% over 3 min</span>
+  <span class="tok-prop">onProgress</span><span class="tok-pun">:</span> <span class="tok-pun">({</span> <span class="tok-prop">progressPercent</span> <span class="tok-pun">})</span> <span class="tok-pun">=&gt;</span> <span class="tok-var">console</span><span class="tok-pun">.</span><span class="tok-fn">log</span><span class="tok-pun">(</span><span class="tok-str">`</span><span class="tok-pun">${</span><span class="tok-var">progressPercent</span><span class="tok-pun">}</span><span class="tok-str">%`</span><span class="tok-pun">),</span>
+<span class="tok-pun">});</span>
+
+<span class="tok-kw">await</span> <span class="tok-var">tp</span><span class="tok-pun">.</span><span class="tok-fn">updateText</span><span class="tok-pun">(</span><span class="tok-var">nextLines</span><span class="tok-pun">,</span> <span class="tok-pun">{</span> <span class="tok-prop">highlight</span><span class="tok-pun">:</span> <span class="tok-kw">true</span> <span class="tok-pun">});</span> <span class="tok-cm">// Preserves ambient %</span>
+<span class="tok-kw">await</span> <span class="tok-var">tp</span><span class="tok-pun">.</span><span class="tok-fn">stop</span><span class="tok-pun">(</span><span class="tok-kw">true</span><span class="tok-pun">);</span> <span class="tok-cm">// Sends 0x09 exit + 0x18 clear</span></code></pre>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -2361,6 +2638,16 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Streams a sliding 5-line teleprompter window at <code>lineIntervalMs</code> (min 100ms). Supports a fixed <code>headerLine</code> (string or function with optional <code>tickMs</code> cadence).</td>
                 </tr>
                 <tr>
+                  <th scope="row">startLiveText</th>
+                  <td><code>startLiveText(text?, options?): Promise&lt;LiveTextController&gt;</code></td>
+                  <td>Opens the native low-flicker streaming text channel (<code>0x52</code> / <code>0x53</code>) with clear + right probe + 5s keepalive.</td>
+                </tr>
+                <tr>
+                  <th scope="row">startTeleprompter</th>
+                  <td><code>startTeleprompter(text, options?): Promise&lt;NativeTeleprompterController&gt;</code></td>
+                  <td>Starts the firmware&rsquo;s native 2-column teleprompter UI (<code>0x09</code> / <code>0x25 sub 0x04</code>) with clock + mode/mic icon + right progress bar.</td>
+                </tr>
+                <tr>
                   <th scope="row">showBitmap</th>
                   <td><code>showBitmap(source, options?): Promise&lt;void&gt;</code></td>
                   <td>Converts a canvas, image, RGBA buffer, or raw BMP into 576&times;136 1-bit BMP (default <code>padding: 12</code>, <code>offsetY: 12</code>) and streams <code>0x15</code> / <code>0x20</code> / <code>0x16</code>.</td>
@@ -2387,8 +2674,13 @@ Double-tap either temple to clear the display.</textarea>
                 </tr>
                 <tr>
                   <th scope="row">setDashboardVisible / syncDashboard / syncTime</th>
-                  <td><code>setDashboardVisible(visible, pos?) / syncDashboard(opts?) / syncTime(date?)</code></td>
-                  <td>Controls dashboard visibility/position (<code>0x26 0x07</code>) and syncs local clock/weather (<code>0x06</code>).</td>
+                  <td><code>setDashboardVisible / syncDashboard / syncTime / setDashboardSchedule / setDashboardStocks / setDashboardLayout</code></td>
+                  <td>Controls dashboard visibility/layout (<code>0x26 0x07</code> / <code>0x06 0x06</code>) and pushes clock, weather, schedule (<code>0x06 0x03</code>), and stocks (<code>0x06 0x04</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">setHardwareCountdown / setNotificationAutoDisplay</th>
+                  <td><code>setHardwareCountdown(secs, enabled?) / setNotificationAutoDisplay(mode, staySec?)</code></td>
+                  <td>Triggers firmware timer (<code>0x07</code>, note fw 1.6.6 digit glitch) and notification auto-display dwell time (<code>0x4F</code>).</td>
                 </tr>
                 <tr>
                   <th scope="row">setDisplayPosition</th>
@@ -2402,8 +2694,8 @@ Double-tap either temple to clear the display.</textarea>
                 </tr>
                 <tr>
                   <th scope="row">setDoubleTapAction / setWearDetection</th>
-                  <td><code>setDoubleTapAction(action) / setWearDetection(enabled)</code></td>
-                  <td>Configures persistent double-tap gesture (<code>0x26 0x06</code>) and wear sensor (<code>0x27</code>).</td>
+                  <td><code>setDoubleTapAction / setWearDetection / setLongPressEnabled / setHeadUpMicDisabled</code></td>
+                  <td>Configures double-tap (<code>0x26 0x06</code>), wear sensor (<code>0x27</code>), long-press enable (<code>0x26 0x07</code>), and head-up mic disable (<code>0x26 0x08</code>).</td>
                 </tr>
                 <tr>
                   <th scope="row">startMicrophone / stopMicrophone</th>
@@ -2416,9 +2708,14 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Decodes G1 LC3 mic packets into streaming float32/int16 PCM chunks via vendored liblc3 WASM (<code>even-g1-web/lc3</code>).</td>
                 </tr>
                 <tr>
-                  <th scope="row">sendRawCommand</th>
-                  <td><code>sendRawCommand(packet, options?): Promise&lt;void&gt;</code></td>
-                  <td>Serialized escape hatch to write custom opcodes to <code>'left'</code>, <code>'right'</code>, or <code>'both'</code>.</td>
+                  <th scope="row">sendRawCommand / unpair</th>
+                  <td><code>sendRawCommand(packet, options?) / unpair(side?)</code></td>
+                  <td>Serialized raw packet escape hatch (avoid <code>0x4A</code> DFU / <code>0x26 0x01</code> factory reset) and Bluetooth unpair (<code>0x47</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">Readbacks (0x29&ndash;0x3F)</th>
+                  <td><code>syncState / requestBrightness / requestDisplayPosition / requestSystemStatus / requestSerialNumber / requestDeviceInfo / requestHardwareSetting / requestReadback</code></td>
+                  <td>Queries hardware brightness, geometry, per-lens active screen, serials, firmware versions, and hardware settings.</td>
                 </tr>
                 <tr>
                   <th scope="row">clearScreen</th>
@@ -2501,9 +2798,24 @@ Double-tap either temple to clear the display.</textarea>
                   <td>Temple taps. Single taps require <code>'interactive'</code> or <code>'streaming'</code> mode.</td>
                 </tr>
                 <tr>
-                  <th scope="row">longPressStart / End</th>
+                  <th scope="row">longPressStart / End / doubleTapAction</th>
                   <td><code>{ side }</code></td>
-                  <td>TouchBar hold started (<code>0x17</code>) or released (<code>0x18</code>).</td>
+                  <td>Left TouchBar hold (<code>0x17</code> / <code>0x18</code>) or host-handled double-tap animation event (<code>0xF5 0x20</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">quickNotePress</th>
+                  <td><code>{ side, seq, variant, records }</code></td>
+                  <td>Right-temple QuickNote long-press release event (<code>0x21</code> single 15B or 4-slot 42B dump).</td>
+                </tr>
+                <tr>
+                  <th scope="row">caseState / caseBattery / chargingState</th>
+                  <td><code>{ docked, lidOpen } / { percent } / { charging }</code></td>
+                  <td>Charging-case dock/lid (<code>0xF5 0x08/0x0B</code>), case battery (<code>0xF5 0x0F</code>), and lens/case charging (<code>0xF5 0x09/0x0E</code>).</td>
+                </tr>
+                <tr>
+                  <th scope="row">brightness / displayPosition / systemStatus / deviceInfo / serialNumber / hardwareSetting / readback</th>
+                  <td>Typed readback payloads</td>
+                  <td>Emitted on <code>syncState()</code>, <code>0x29</code>, <code>0x2C</code>, <code>0x33/0x34</code>, <code>0x39</code>, <code>0x3B</code>, <code>0x3F</code>, and live <code>0xF5 0x12</code> brightness pushes.</td>
                 </tr>
                 <tr>
                   <th scope="row">headTilt</th>
@@ -2554,7 +2866,7 @@ Double-tap either temple to clear the display.</textarea>
             <h3>Browser &amp; Protocol Requirements</h3>
             <ul>
               <li>Requires a Chromium-based browser with Web Bluetooth enabled over <code>https://</code> (or <code>http://localhost</code>).</li>
-              <li><code>reconnect()</code> uses <code>navigator.bluetooth.getDevices()</code>, requiring an installed PWA or Chrome's persistent Web Bluetooth permissions backend flag.</li>
+              <li>For reliable GATT pairing and persistent <strong>Silent Reconnect</strong> (<code>navigator.bluetooth.getDevices()</code> + <code>watchAdvertisements()</code>), install as a PWA or enable <code>chrome://flags/#enable-experimental-web-platform-features</code> and <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code> in Chrome.</li>
               <li>Text packets are chunked at 180-byte UTF-8 boundaries (max 255 chunks/page) with a <code>0x4D 0x01</code> post-notify init handshake and an 8-second <code>0x25</code> keepalive heartbeat; protocol helpers are also exported via <code>even-g1-web/protocol</code>.</li>
               <li>Switching display modes, clearing the screen, or calling <code>disconnect()</code> automatically cleans up any active pager tap binding or scrolling timer.</li>
             </ul>
@@ -2778,7 +3090,14 @@ Double-tap either temple to clear the display.</textarea>
   <script type="module">
     import { EvenG1Client } from './demo/sdk/index.js';
     import { decodeG1BmpToRgba, imageToG1Bmp } from './demo/sdk/bmp.js';
-    import { createCountdownHeader, isEvenG1DeviceName, paginateLines, wrapLines } from './demo/sdk/protocol.js';
+    import {
+      createCountdownHeader,
+      HARDWARE_SETTING_SUB,
+      isEvenG1DeviceName,
+      matchTeleprompterProgress,
+      paginateLines,
+      wrapLines,
+    } from './demo/sdk/protocol.js';
     import { Lc3Decoder, Lc3StreamDecoder, resolveLc3Config } from './demo/sdk/lc3/index.js';
     const DEFAULT_LC3 = resolveLc3Config();
 
@@ -2802,6 +3121,8 @@ Double-tap either temple to clear the display.</textarea>
     const btnPairRight = document.getElementById('btn-pair-right');
     const btnReconnect = document.getElementById('btn-reconnect');
     const btnDisconnect = document.getElementById('btn-disconnect');
+    const btnInstallApp = document.getElementById('btn-install-app');
+    const installStatusEl = document.getElementById('install-app-status');
 
     const sendForm = document.getElementById('g1-send-form');
     const textArea = document.getElementById('g1-text');
@@ -2809,9 +3130,21 @@ Double-tap either temple to clear the display.</textarea>
     const linesInput = document.getElementById('g1-lines');
     const optPaginated = document.getElementById('opt-paginated');
     const optScrolling = document.getElementById('opt-scrolling');
+    const optLive = document.getElementById('opt-live');
+    const optNativeTp = document.getElementById('opt-native-tp');
     const bindTouchInput = document.getElementById('g1-bind-touch');
     const intervalInput = document.getElementById('g1-interval');
     const loopInput = document.getElementById('g1-loop');
+    const scrollVoiceInput = document.getElementById('g1-scroll-voice');
+    const scrollProgressEl = document.getElementById('g1-scroll-progress');
+    const livePacedInput = document.getElementById('g1-live-paced');
+    const tpModeSelect = document.getElementById('g1-tp-mode');
+    const tpCountdownInput = document.getElementById('g1-tp-countdown');
+    const tpAmbientBarInput = document.getElementById('g1-tp-ambient-bar');
+    const tpDurationInput = document.getElementById('g1-tp-duration');
+    const tpProgressRange = document.getElementById('g1-tp-progress');
+    const tpProgressVal = document.getElementById('g1-tp-progress-val');
+    const tpHighlightCheckbox = document.getElementById('g1-tp-highlight');
     const headerCountdownInput = document.getElementById('g1-header-countdown');
     const headerMinutesInput = document.getElementById('g1-header-minutes');
     const clearScreenBtn = document.getElementById('g1-clear-btn');
@@ -2823,11 +3156,16 @@ Double-tap either temple to clear the display.</textarea>
     const sessionControls = document.getElementById('g1-session-controls');
     const pagerBar = document.getElementById('g1-pager-bar');
     const scrollerBar = document.getElementById('g1-scroller-bar');
+    const liveBar = document.getElementById('g1-live-bar');
+    const tpBar = document.getElementById('g1-tp-bar');
     const prevPageBtn = document.getElementById('g1-prev-page');
     const nextPageBtn = document.getElementById('g1-next-page');
     const unbindPagerBtn = document.getElementById('g1-unbind-pager');
     const toggleScrollBtn = document.getElementById('g1-toggle-scroll');
     const stopScrollBtn = document.getElementById('g1-stop-scroll');
+    const stopLiveBtn = document.getElementById('g1-stop-live');
+    const tpUpdateBtn = document.getElementById('g1-tp-update-btn');
+    const tpStopBtn = document.getElementById('g1-tp-stop-btn');
     const sessionStatus = document.getElementById('g1-session-status');
 
     const liveHudMode = document.getElementById('live-hud-mode');
@@ -2855,14 +3193,20 @@ Double-tap either temple to clear the display.</textarea>
     const bmpPresetFlowBtn = document.getElementById('bmp-preset-flow');
     const bmpPresetChartBtn = document.getElementById('bmp-preset-chart');
     const bmpPresetGridBtn = document.getElementById('bmp-preset-grid');
+    const bmpPresetVectorBtn = document.getElementById('bmp-preset-vector');
     const bmpCanvasClearBtn = document.getElementById('bmp-canvas-clear');
 
-    // Notifications & Quick Notes controls
+    // Notifications, Quick Notes & Hardware Timer controls
     const notifyForm = document.getElementById('g1-notify-form');
     const notifyAppInput = document.getElementById('g1-notify-app');
     const notifyTitleInput = document.getElementById('g1-notify-title');
     const notifySubtitleInput = document.getElementById('g1-notify-subtitle');
     const notifyMessageInput = document.getElementById('g1-notify-message');
+    const notifyStayInput = document.getElementById('g1-notify-stay');
+    const applyNotifyDwellBtn = document.getElementById('g1-apply-notify-dwell');
+    const timerSecondsInput = document.getElementById('g1-timer-seconds');
+    const timerStartBtn = document.getElementById('g1-timer-start');
+    const timerStopBtn = document.getElementById('g1-timer-stop');
     const noteForm = document.getElementById('g1-note-form');
     const noteTitleInput = document.getElementById('g1-note-title');
     const noteTextInput = document.getElementById('g1-note-text');
@@ -2889,8 +3233,10 @@ Double-tap either temple to clear the display.</textarea>
     const dashTempInput = document.getElementById('g1-dash-temp');
     const dashUnitSelect = document.getElementById('g1-dash-unit');
     const dashTimeFmtSelect = document.getElementById('g1-dash-timefmt');
+    const pushScheduleBtn = document.getElementById('g1-push-schedule-btn');
+    const pushStocksBtn = document.getElementById('g1-push-stocks-btn');
 
-    // Display Geometry, Settings & Mic controls
+    // Display Geometry, Settings, Raw & Mic controls
     const geometryForm = document.getElementById('g1-geometry-form');
     const heightRange = document.getElementById('g1-height');
     const heightVal = document.getElementById('g1-height-val');
@@ -2904,6 +3250,14 @@ Double-tap either temple to clear the display.</textarea>
     const applyDoubleTapBtn = document.getElementById('g1-apply-double-tap');
     const wearCheckbox = document.getElementById('g1-wear-detect');
     const applyWearBtn = document.getElementById('g1-apply-wear');
+    const longPressEnableInput = document.getElementById('g1-longpress-enable');
+    const applyLongPressBtn = document.getElementById('g1-apply-longpress');
+    const headUpMicDisableInput = document.getElementById('g1-headup-mic-disable');
+    const applyHeadUpMicBtn = document.getElementById('g1-apply-headup-mic');
+    const rawHexInput = document.getElementById('g1-raw-hex');
+    const rawTargetSel = document.getElementById('g1-raw-target');
+    const sendRawBtn = document.getElementById('g1-send-raw-btn');
+    const unpairBtn = document.getElementById('g1-unpair-btn');
 
     const micToggleBtn = document.getElementById('g1-mic-toggle');
     const micDownloadBtn = document.getElementById('g1-mic-download');
@@ -2933,6 +3287,8 @@ Double-tap either temple to clear the display.</textarea>
     const pcmPlayer = document.getElementById('g1-pcm-player');
     const pcmFileInput = document.getElementById('g1-pcm-file-input');
     const pcmPrimeDisplayCheckbox = document.getElementById('g1-pcm-prime-display');
+    const pcmMirrorRow = document.getElementById('g1-pcm-mirror-row');
+    const pcmMirrorGlassesCheckbox = document.getElementById('g1-pcm-mirror-glasses');
     const pcmStateEl = document.getElementById('g1-pcm-state');
     const pcmPacketSizeEl = document.getElementById('g1-pcm-packet-size');
     const pcmFramesEl = document.getElementById('g1-pcm-frames');
@@ -2954,8 +3310,10 @@ Double-tap either temple to clear the display.</textarea>
     const silentQueryBtn = document.getElementById('g1-silent-query');
     const battLeftBtn = document.getElementById('g1-batt-left-btn');
     const battRightBtn = document.getElementById('g1-batt-right-btn');
+    const syncStateBtn = document.getElementById('g1-sync-state-btn');
     const battLeftVal = document.getElementById('g1-batt-left-val');
     const battRightVal = document.getElementById('g1-batt-right-val');
+    const caseStatusEl = document.getElementById('g1-case-status');
 
     const eventLogEl = document.getElementById('g1-event-log');
     const logRawCheckbox = document.getElementById('g1-log-raw');
@@ -2963,7 +3321,17 @@ Double-tap either temple to clear the display.</textarea>
 
     let activePager = null;
     let activeScroller = null;
+    let activeLiveText = null;
+    let activeTeleprompter = null;
+    let pcmLiveText = null;
+    let pcmLivePushTimer = null;
+    let pcmLivePendingText = '';
+    let pcmLiveLastPushAt = 0;
     let activeNav = null;
+    let activeScrollVoiceCleanup = null;
+    let livePaceTimer = null;
+    let liveInputTimer = null;
+    let tpPreviewTimer = null;
     let activeMic = null;
     let capturedMicFrames = [];
     let activePcm = null;
@@ -3022,7 +3390,7 @@ Double-tap either temple to clear the display.</textarea>
       }
       delete bannerEl.dataset.tone;
       bannerEl.textContent =
-        'Web Bluetooth detected. Click Pair Left Arm and Pair Right Arm to connect your Even Realities G1 glasses.';
+        'Web Bluetooth detected. Tip: enable chrome://flags/#enable-experimental-web-platform-features and chrome://flags/#enable-web-bluetooth-new-permissions-backend in Chrome (or install as PWA) for reliable pairing & Silent Reconnect.';
     }
 
     function updateConnectionUI(state) {
@@ -3064,6 +3432,8 @@ Double-tap either temple to clear the display.</textarea>
       const mode = getSelectedMode();
       optPaginated.hidden = mode !== 'paginated';
       optScrolling.hidden = mode !== 'scrolling';
+      optLive.hidden = mode !== 'live';
+      optNativeTp.hidden = mode !== 'teleprompter';
     }
 
     function stopPreviewScroll() {
@@ -3073,8 +3443,33 @@ Double-tap either temple to clear the display.</textarea>
       }
     }
 
+    function stopLivePaceTimers() {
+      if (livePaceTimer !== null) {
+        clearInterval(livePaceTimer);
+        livePaceTimer = null;
+      }
+      if (liveInputTimer !== null) {
+        clearTimeout(liveInputTimer);
+        liveInputTimer = null;
+      }
+      if (tpPreviewTimer !== null) {
+        clearInterval(tpPreviewTimer);
+        tpPreviewTimer = null;
+      }
+    }
+
+    async function stopScrollVoiceFollow() {
+      if (activeScrollVoiceCleanup) {
+        const cleanup = activeScrollVoiceCleanup;
+        activeScrollVoiceCleanup = null;
+        await cleanup();
+      }
+    }
+
     async function cleanupActiveSessions() {
       stopPreviewScroll();
+      stopLivePaceTimers();
+      await stopScrollVoiceFollow();
       if (activePager) {
         activePager.destroy();
         activePager = null;
@@ -3083,6 +3478,14 @@ Double-tap either temple to clear the display.</textarea>
         await activeScroller.stop(false);
         activeScroller = null;
       }
+      if (activeLiveText) {
+        await activeLiveText.stop(false).catch(() => {});
+        activeLiveText = null;
+      }
+      if (activeTeleprompter) {
+        await activeTeleprompter.stop(false).catch(() => {});
+        activeTeleprompter = null;
+      }
       if (activeNav) {
         await activeNav.stop();
         activeNav = null;
@@ -3090,7 +3493,10 @@ Double-tap either temple to clear the display.</textarea>
       sessionControls.hidden = true;
       pagerBar.hidden = true;
       scrollerBar.hidden = true;
+      liveBar.hidden = true;
+      tpBar.hidden = true;
       sessionStatus.textContent = '';
+      if (scrollProgressEl) scrollProgressEl.textContent = '';
     }
 
     function setHudMirrorMode(kind) {
@@ -3164,7 +3570,7 @@ Double-tap either temple to clear the display.</textarea>
 
     function renderHudMirrorFromInputs() {
       if (currentTabId === 'tab-images') return;
-      if (activePager || activeScroller || previewScrollTimer !== null) return;
+      if (activePager || activeScroller || activeLiveText || activeTeleprompter || pcmLiveText?.isActive || previewScrollTimer !== null || livePaceTimer !== null) return;
       setHudMirrorMode('text');
       const mode = getSelectedMode();
       const { charsPerLine, linesPerPage } = getLayoutNumbers();
@@ -3182,7 +3588,11 @@ Double-tap either temple to clear the display.</textarea>
             ? 'INTERACTIVE (0x51)'
             : mode === 'paginated'
               ? 'PAGINATED (0x51)'
-              : 'SCROLLING (0x31)';
+              : mode === 'live'
+                ? 'LIVE TEXT (0x52)'
+                : mode === 'teleprompter'
+                  ? 'TELEPROMPTER (0x09)'
+                  : 'SCROLLING (0x31)';
 
       liveHudMode.textContent = `${prefix}: ${byteLabel}`;
       if (mode === 'scrolling') {
@@ -3192,6 +3602,12 @@ Double-tap either temple to clear the display.</textarea>
       } else if (mode === 'paginated') {
         liveHudPage.textContent = `PAGE ${previewPageIdx + 1}/${pages.length}`;
         liveHudDisplay.textContent = pages[previewPageIdx];
+      } else if (mode === 'live') {
+        liveHudPage.textContent = 'LIVE 0x52';
+        liveHudDisplay.textContent = wrapped.slice(-linesPerPage).join('\n');
+      } else if (mode === 'teleprompter') {
+        liveHudPage.textContent = `TP ${tpProgressRange.value}%`;
+        liveHudDisplay.textContent = pages[0];
       } else {
         liveHudPage.textContent = 'PAGE 1/1';
         liveHudDisplay.textContent = pages[0];
@@ -3215,6 +3631,9 @@ Double-tap either temple to clear the display.</textarea>
     }
 
     function syncScrollerDisplay(linesPerPage) {
+      if (activeScroller) {
+        previewScrollOffset = activeScroller.currentLineIndex;
+      }
       const maxOffset = Math.max(0, previewScrollLines.length - linesPerPage);
       const isPaused = activeScroller ? activeScroller.isPaused : previewScrollPaused;
       const prefix = activeScroller ? 'LIVE' : 'PREVIEW';
@@ -3226,9 +3645,14 @@ Double-tap either temple to clear the display.</textarea>
         .slice(previewScrollOffset, previewScrollOffset + linesPerPage)
         .join('\n');
       toggleScrollBtn.textContent = isPaused ? 'Resume' : 'Pause';
-      sessionStatus.textContent = isPaused
+      const statusTxt = isPaused
         ? `Paused at line ${previewScrollOffset + 1}/${maxOffset + 1}`
         : `Scrolling line ${previewScrollOffset + 1}/${maxOffset + 1}`;
+      sessionStatus.textContent = statusTxt;
+      if (scrollProgressEl) {
+        const pct = maxOffset > 0 ? Math.round((previewScrollOffset / maxOffset) * 100) : 100;
+        scrollProgressEl.textContent = `Progress: line ${previewScrollOffset + 1}/${maxOffset + 1} (${pct}%)`;
+      }
     }
 
     function updateSilentModeUI(enabled) {
@@ -3276,6 +3700,63 @@ Double-tap either temple to clear the display.</textarea>
     client.on('silentMode', ({ side, enabled }) => {
       updateSilentModeUI(enabled);
       logEvent('silentMode', `${side}: ${enabled ? 'ON (display paused)' : 'OFF (display awake)'}`);
+    });
+    client.on('brightness', ({ side, level, auto }) => {
+      brightnessRange.value = String(level);
+      brightnessVal.textContent = `${level} / 42`;
+      if (typeof auto === 'boolean') brightnessAuto.checked = auto;
+      logEvent('brightness', `${side}: level=${level}, auto=${auto ?? 'unchanged'}`);
+    });
+    client.on('caseState', ({ side, docked, lidOpen }) => {
+      if (caseStatusEl) {
+        const lidTxt = lidOpen ? ', lid open' : ', lid closed';
+        caseStatusEl.textContent = `Case: ${docked ? 'Docked' : 'Undocked'}${lidTxt}`;
+      }
+      logEvent('caseState', `${side}: docked=${docked}, lidOpen=${lidOpen}`);
+    });
+    client.on('caseBattery', ({ side, percent }) => {
+      if (caseStatusEl) caseStatusEl.textContent = `Case: ${percent}%`;
+      logEvent('caseBattery', `${side}: ${percent}%`);
+    });
+    client.on('chargingState', ({ side, charging }) => {
+      logEvent('chargingState', `${side} lens: ${charging ? 'charging' : 'idle'}`);
+    });
+    client.on('caseChargingState', ({ side, charging }) => {
+      logEvent('caseChargingState', `${side} case: ${charging ? 'charging' : 'idle'}`);
+    });
+    client.on('doubleTapAction', ({ side }) => {
+      logEvent('doubleTapAction', `${side} (0xF5 0x20)`);
+    });
+    client.on('quickNotePress', ({ side, seq, variant, records }) => {
+      const detail = variant === 'list' ? `${records.length} stored note(s) [seq=${seq}]` : `single QuickNote release (0x21) [seq=${seq}]`;
+      logEvent('quickNotePress', `${side}: ${detail}`);
+    });
+    client.on('deviceInfo', ({ side, masterFirmware, slaveFirmware, bleFirmware }) => {
+      logEvent('deviceInfo', `${side}: master=${masterFirmware}, slave=${slaveFirmware}, ble=${bleFirmware}`);
+    });
+    client.on('serialNumber', ({ side, kind, serial }) => {
+      logEvent('serialNumber', `${side} (${kind}): ${serial}`);
+    });
+    client.on('displayPosition', ({ side, height, depth }) => {
+      heightRange.value = String(height);
+      heightVal.textContent = String(height);
+      depthRange.value = String(depth);
+      depthVal.textContent = String(depth);
+      logEvent('displayPosition', `${side}: height=${height}, depth=${depth}`);
+    });
+    client.on('systemStatus', ({ side, idle, screenId }) => {
+      logEvent('systemStatus', `${side}: idle=${idle}, screenId=0x${screenId.toString(16).padStart(2, '0')}`);
+    });
+    client.on('hardwareSetting', ({ side, sub, value }) => {
+      if (sub === HARDWARE_SETTING_SUB.longPressEnabled) {
+        longPressEnableInput.checked = Boolean(value);
+      } else if (sub === HARDWARE_SETTING_SUB.headUpMicDisabled) {
+        headUpMicDisableInput.checked = Boolean(value);
+      }
+      logEvent('hardwareSetting', `${side}: sub=0x${sub.toString(16).padStart(2, '0')} val=${value}`);
+    });
+    client.on('readback', ({ side, opcode, payload }) => {
+      logEvent('readback', `${side} 0x${opcode.toString(16).padStart(2, '0')} [${toHexPreview(payload, 16)}]`);
     });
     client.on('raw', ({ side, opcode, payload }) => {
       if (!logRawCheckbox.checked) return;
@@ -3367,7 +3848,12 @@ Double-tap either temple to clear the display.</textarea>
       }
       if (activePcm) {
         await activePcm.stop();
+        cleanupPcmTap();
+        stopLiveTranscription();
+        stopLivePcmPlayback(false);
         activePcm = null;
+        await stopPcmLiveText(false);
+        await clearPrimedPcmDisplay();
         updatePcmUI(false);
       }
       client.disconnect();
@@ -3384,7 +3870,24 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
-    for (const el of [textArea, charsInput, linesInput]) {
+    textArea.addEventListener('input', () => {
+      if (activeLiveText?.isActive && livePaceTimer === null) {
+        const liveChars = Math.min(43, getLayoutNumbers().charsPerLine);
+        liveHudDisplay.textContent = wrapLines(textArea.value, liveChars).slice(-3).join('\n');
+        if (liveInputTimer !== null) clearTimeout(liveInputTimer);
+        liveInputTimer = setTimeout(() => {
+          liveInputTimer = null;
+          if (!activeLiveText?.isActive) return;
+          void activeLiveText.update(textArea.value).catch((err) => {
+            logEvent('live.update error', err instanceof Error ? err.message : String(err));
+          });
+        }, 180);
+        return;
+      }
+      renderHudMirrorFromInputs();
+    });
+
+    for (const el of [charsInput, linesInput]) {
       el.addEventListener('input', () => {
         renderHudMirrorFromInputs();
       });
@@ -3467,6 +3970,7 @@ Double-tap either temple to clear the display.</textarea>
           const intervalVal = Number(intervalInput.value);
           const lineIntervalMs = Number.isFinite(intervalVal) ? Math.max(100, Math.floor(intervalVal)) : 1400;
           const loop = loopInput.checked;
+          const voiceFollow = scrollVoiceInput.checked;
           previewScrollLines = wrapped;
           previewScrollOffset = 0;
           previewScrollPaused = false;
@@ -3483,14 +3987,29 @@ Double-tap either temple to clear the display.</textarea>
               linesPerPage,
               lineIntervalMs,
               loop,
+              autoAdvance: !voiceFollow,
               headerLine,
+              onLineChange: () => {
+                syncScrollerDisplay(linesPerPage);
+              },
             });
-            logEvent('showScrollingText', `Started (${lineIntervalMs}ms, loop=${loop}${headerLine ? ', countdown header' : ''})`);
+            if (voiceFollow) {
+              await startScrollVoiceFollow(activeScroller);
+            }
+            logEvent(
+              'showScrollingText',
+              `Started (${voiceFollow ? 'voice-following' : `${lineIntervalMs}ms`}, loop=${loop}${headerLine ? ', countdown header' : ''})`,
+            );
           } else {
-            logEvent('Preview (scrolling)', `Running local teleprompter preview (${lineIntervalMs}ms)`);
+            logEvent(
+              'Preview (scrolling)',
+              voiceFollow
+                ? 'Voice-follow requires connected G1 mic; showing teleprompter preview'
+                : `Running local teleprompter preview (${lineIntervalMs}ms)`,
+            );
           }
 
-          if (maxOffset > 0) {
+          if (!voiceFollow && maxOffset > 0) {
             previewScrollTimer = setInterval(() => {
               const paused = activeScroller ? activeScroller.isPaused : previewScrollPaused;
               if (paused) return;
@@ -3508,6 +4027,149 @@ Double-tap either temple to clear the display.</textarea>
           sessionControls.hidden = false;
           scrollerBar.hidden = false;
           syncScrollerDisplay(linesPerPage);
+        }
+
+        if (mode === 'live') {
+          const liveChars = Math.min(43, charsPerLine);
+          const paced = livePacedInput.checked;
+          const wordMatches = [...text.matchAll(/\S+/g)];
+
+          setHudMirrorMode('text');
+          liveHudMode.textContent = `${connected ? 'LIVE' : 'PREVIEW'}: LIVE TEXT (0x52)`;
+          sessionControls.hidden = false;
+          liveBar.hidden = false;
+
+          if (connected) {
+            activeLiveText = await client.startLiveText(paced ? '' : text, {
+              charsPerLine: liveChars,
+              visibleRows: 3,
+            });
+            logEvent(
+              'startLiveText',
+              paced
+                ? `Opened 0x52 live stream (0x18 -> 0x50 -> 0x52) & streaming ${wordMatches.length} words...`
+                : `Opened live session (0x52) with ${wrapped.length} wrapped line(s)`,
+            );
+          } else {
+            logEvent('Preview (live 0x52)', 'Pair Left or Right arm to open native 0x52 live stream');
+          }
+
+          if (paced && wordMatches.length > 0) {
+            let wordIdx = 0;
+            let liveSendInFlight = false;
+            const renderPartial = (partial) => {
+              liveHudPage.textContent = `STREAM ${Math.min(wordIdx, wordMatches.length)}/${wordMatches.length}W`;
+              liveHudDisplay.textContent = wrapLines(partial, liveChars).slice(-3).join('\n');
+              sessionStatus.textContent = `Live streaming (${Math.min(wordIdx, wordMatches.length)}/${wordMatches.length} words) — edit textarea to update live`;
+            };
+            const stepLiveWords = async () => {
+              if (liveSendInFlight) return;
+              if (wordIdx >= wordMatches.length) {
+                stopLivePaceTimers();
+                liveHudPage.textContent = 'LIVE 0x52';
+                sessionStatus.textContent = 'Live stream ready (5s 0x53 keepalive active; edit textarea to update)';
+                return;
+              }
+              wordIdx = Math.min(wordMatches.length, wordIdx + 2);
+              const endOffset = wordMatches[wordIdx - 1].index + wordMatches[wordIdx - 1][0].length;
+              const partial = text.slice(0, endOffset);
+              renderPartial(partial);
+              if (activeLiveText?.isActive) {
+                liveSendInFlight = true;
+                try {
+                  await activeLiveText.update(partial);
+                } catch (err) {
+                  logEvent('live.update error', err instanceof Error ? err.message : String(err));
+                } finally {
+                  liveSendInFlight = false;
+                }
+              }
+              if (wordIdx >= wordMatches.length) {
+                stopLivePaceTimers();
+                liveHudPage.textContent = 'LIVE 0x52';
+                sessionStatus.textContent = 'Live stream ready (5s 0x53 keepalive active; edit textarea to update)';
+              }
+            };
+            livePaceTimer = setInterval(() => {
+              void stepLiveWords();
+            }, 220);
+            void stepLiveWords();
+          } else {
+            liveHudPage.textContent = 'LIVE 0x52';
+            liveHudDisplay.textContent = wrapLines(text, liveChars).slice(-3).join('\n');
+            sessionStatus.textContent = connected
+              ? 'Live stream active (5s 0x53 keepalive running; edit textarea to update live)'
+              : 'Live preview (connect glasses to stream via 0x52)';
+          }
+        }
+
+        if (mode === 'teleprompter') {
+          const tpMode = tpModeSelect.value;
+          const countdownSeconds = Math.max(0, Math.min(15, Number(tpCountdownInput.value) || 0));
+          const useAmbient = Boolean(tpAmbientBarInput?.checked);
+          const durationMin = Math.max(0.5, Number(tpDurationInput?.value) || 3);
+          const talkDurationMs = useAmbient ? Math.round(durationMin * 60_000) : undefined;
+          const progressPercent = useAmbient ? 0 : Math.max(0, Math.min(100, Number(tpProgressRange.value) || 0));
+          if (useAmbient) {
+            tpProgressRange.value = '0';
+            tpProgressVal.textContent = '0';
+          }
+          const fmtClock = (ms) => {
+            const total = Math.max(0, Math.floor(ms / 1000));
+            return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+          };
+          const updateAmbientUi = ({ progressPercent: pct, elapsedMs, remainingMs }) => {
+            tpProgressRange.value = String(pct);
+            tpProgressVal.textContent = String(pct);
+            liveHudPage.textContent = `${tpMode.toUpperCase()} ${pct}% (${fmtClock(remainingMs)} left)`;
+            sessionStatus.textContent = `Native teleprompter: ${fmtClock(elapsedMs)} elapsed / ${fmtClock(remainingMs)} left (${pct}%)`;
+          };
+
+          setHudMirrorMode('text');
+          liveHudMode.textContent = `${connected ? 'LIVE' : 'PREVIEW'}: TELEPROMPTER (0x09)`;
+          liveHudPage.textContent = `${tpMode.toUpperCase()} ${progressPercent}%`;
+          liveHudDisplay.textContent = previewPages[0] ?? '';
+          sessionControls.hidden = false;
+          tpBar.hidden = false;
+          if (connected) {
+            activeTeleprompter = await client.startTeleprompter(text, {
+              mode: tpMode,
+              countdownSeconds,
+              progressPercent,
+              talkDurationMs,
+              progressIntervalMs: 2000,
+              onProgress: updateAmbientUi,
+            });
+            sessionStatus.textContent = useAmbient
+              ? `Native teleprompter active (${tpMode}, 0:00 elapsed / ${fmtClock(talkDurationMs)} left, 0%)`
+              : `Native teleprompter active (${tpMode}, ${progressPercent}%)`;
+            logEvent(
+              'startTeleprompter',
+              `Started 0x09 (mode=${tpMode}, countdown=${countdownSeconds}s, ${useAmbient ? `ambientTalk=${durationMin}min` : `progress=${progressPercent}%`})`,
+            );
+          } else {
+            if (useAmbient && talkDurationMs) {
+              const startAt = Date.now() + countdownSeconds * 1000;
+              const stepPreview = () => {
+                const elapsedMs = Math.max(0, Date.now() - startAt);
+                const remainingMs = Math.max(0, talkDurationMs - elapsedMs);
+                const pct = Math.min(100, Math.round((elapsedMs / talkDurationMs) * 100));
+                updateAmbientUi({ progressPercent: pct, elapsedMs, remainingMs });
+                if (pct >= 100 && tpPreviewTimer !== null) {
+                  clearInterval(tpPreviewTimer);
+                  tpPreviewTimer = null;
+                }
+              };
+              tpPreviewTimer = setInterval(stepPreview, 1000);
+              stepPreview();
+            } else {
+              sessionStatus.textContent = 'Native 0x09 preview (connect glasses to display firmware UI)';
+            }
+            logEvent(
+              'Preview (startTeleprompter)',
+              `mode=${tpMode}, countdown=${countdownSeconds}s, ${useAmbient ? `ambientTalk=${durationMin}min` : `progress=${progressPercent}%`}`,
+            );
+          }
         }
       } catch (err) {
         logEvent('send error', err instanceof Error ? err.message : String(err));
@@ -3585,6 +4247,51 @@ Double-tap either temple to clear the display.</textarea>
       await cleanupActiveSessions();
       renderHudMirrorFromInputs();
       logEvent('scroller.stop', 'Stopped teleprompter');
+    });
+
+    stopLiveBtn.addEventListener('click', async () => {
+      await cleanupActiveSessions();
+      if (client.connectionState.status !== 'disconnected') {
+        await client.clearScreen().catch(() => {});
+      }
+      renderHudMirrorFromInputs();
+      logEvent('live.stop', 'Stopped 0x52 live stream & cleared screen');
+    });
+
+    tpProgressRange.addEventListener('input', () => {
+      tpProgressVal.textContent = tpProgressRange.value;
+      const pct = Number(tpProgressRange.value) || 0;
+      if (activeTeleprompter?.isActive) {
+        liveHudPage.textContent = `${tpModeSelect.value.toUpperCase()} ${pct}%`;
+        sessionStatus.textContent = `Native teleprompter (${tpModeSelect.value}, ${pct}%)`;
+        void activeTeleprompter.setPosition(pct).catch((err) => {
+          logEvent('tp.setPosition error', err instanceof Error ? err.message : String(err));
+        });
+      }
+    });
+
+    tpUpdateBtn.addEventListener('click', async () => {
+      if (!activeTeleprompter?.isActive) return;
+      const pct = Number(tpProgressRange.value) || 0;
+      const highlight = tpHighlightCheckbox.checked;
+      try {
+        await activeTeleprompter.updateText(textArea.value, { progressPercent: pct, highlight });
+        liveHudDisplay.textContent = wrapLines(textArea.value, getLayoutNumbers().charsPerLine).slice(0, 5).join('\n');
+        logEvent('tp.updateText', `Updated 0x09 text (progress=${pct}%, highlight=${highlight})`);
+      } catch (err) {
+        logEvent('tp.updateText error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    tpStopBtn.addEventListener('click', async () => {
+      const tp = activeTeleprompter;
+      activeTeleprompter = null;
+      if (tp?.isActive) {
+        await tp.stop(true).catch(() => {});
+      }
+      await cleanupActiveSessions();
+      renderHudMirrorFromInputs();
+      logEvent('tp.stop', 'Exited native 0x09 teleprompter & cleared screen');
     });
 
     // --- Hardware Controls ---
@@ -3666,6 +4373,148 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
+    syncStateBtn.addEventListener('click', async () => {
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('syncState', 'Connect an arm first');
+        return;
+      }
+      const side = client.connectionState.right ? 'right' : 'left';
+      try {
+        await client.syncState(side);
+        logEvent('syncState', `Queried brightness, battery/info, silent mode, display geometry & settings (${side})`);
+      } catch (err) {
+        logEvent('syncState error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    async function startScrollVoiceFollow(scroller) {
+      await stopScrollVoiceFollow();
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        logEvent('voiceTeleprompter', 'Web Speech API unavailable (requires Chromium 135+); advancing via interval/manual.');
+        return;
+      }
+      if (activeMic?.isActive) {
+        await activeMic.stop();
+        activeMic = null;
+        updateMicUI(false);
+      }
+      if (activePcm?.isActive) {
+        await activePcm.stop();
+        cleanupPcmTap();
+        stopLiveTranscription();
+        stopLivePcmPlayback(false);
+        activePcm = null;
+        await clearPrimedPcmDisplay();
+        updatePcmUI(false);
+      }
+
+      const ctx = await ensurePcmAudioContext();
+      const dest = ctx.createMediaStreamDestination();
+      const keepalive = ctx.createConstantSource();
+      keepalive.offset.value = 0;
+      keepalive.connect(dest);
+      keepalive.start();
+
+      let nextPlayTime = 0;
+      let stopped = false;
+      let rec = null;
+      let restartTimer = null;
+
+      const pcmStream = await new Lc3StreamDecoder(client, { mode: 'assist' }).start({
+        onPcm: ({ data }) => {
+          if (stopped || ctx.state !== 'running') return;
+          const buf = ctx.createBuffer(1, data.length, DEFAULT_LC3.sampleRateHz);
+          buf.copyToChannel(data, 0);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(dest);
+          const now = ctx.currentTime;
+          if (nextPlayTime < now + 0.02 || nextPlayTime > now + 0.5) {
+            nextPlayTime = now + 0.1;
+          }
+          src.start(nextPlayTime);
+          nextPlayTime += buf.duration;
+        },
+        onError: (err) => logEvent('voiceTeleprompter mic error', err.message),
+      });
+
+      const track = dest.stream.getAudioTracks()[0];
+      let useLocal = false;
+      if (typeof SpeechRec.available === 'function') {
+        try {
+          useLocal = (await SpeechRec.available({ langs: [pcmLangSel.value], processLocally: true })) === 'available';
+        } catch {
+          useLocal = false;
+        }
+      }
+
+      let finalizedSpoken = '';
+      const launchRec = () => {
+        if (stopped || !track || track.readyState !== 'live') return;
+        rec = new SpeechRec();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = pcmLangSel.value || 'en-US';
+        if (useLocal && 'processLocally' in rec) rec.processLocally = true;
+        rec.onresult = (event) => {
+          if (stopped || !activeScroller || activeScroller !== scroller) return;
+          let interim = '';
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const res = event.results[i];
+            const txt = res[0]?.transcript ?? '';
+            if (res.isFinal) finalizedSpoken = `${finalizedSpoken} ${txt}`.trim();
+            else interim += txt;
+          }
+          const combined = `${finalizedSpoken} ${interim}`.trim();
+          const nextIdx = matchTeleprompterProgress(
+            combined,
+            scroller.lines,
+            scroller.currentLineIndex,
+            { lookaheadLines: 4, minMatchWords: 2 },
+          );
+          if (nextIdx > scroller.currentLineIndex) {
+            void scroller.jumpToLine(nextIdx).catch((err) => {
+              logEvent('teleprompter jump error', err instanceof Error ? err.message : String(err));
+            });
+          }
+        };
+        rec.onerror = (ev) => {
+          if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+          logEvent('voiceTeleprompter speech error', ev.error || 'unknown');
+        };
+        rec.onend = () => {
+          if (!stopped && activeScroller === scroller && track.readyState === 'live') {
+            restartTimer = setTimeout(launchRec, 250);
+          }
+        };
+        try {
+          rec.start(track);
+        } catch (err) {
+          logEvent('voiceTeleprompter start error', err instanceof Error ? err.message : String(err));
+        }
+      };
+      launchRec();
+
+      activeScrollVoiceCleanup = async () => {
+        stopped = true;
+        if (restartTimer !== null) {
+          clearTimeout(restartTimer);
+          restartTimer = null;
+        }
+        if (rec) {
+          try { rec.stop(); } catch {}
+          rec = null;
+        }
+        try {
+          keepalive.stop();
+          keepalive.disconnect();
+        } catch {}
+        await pcmStream.stop().catch(() => {});
+      };
+      logEvent('voiceTeleprompter', `Listening via G1 mic (${useLocal ? 'on-device' : 'browser speech'}, ${pcmLangSel.value})`);
+    }
+
     clearLogBtn.addEventListener('click', () => {
       eventLogEl.textContent = '';
     });
@@ -3673,6 +4522,7 @@ Double-tap either temple to clear the display.</textarea>
     window.addEventListener('pagehide', () => {
       stopLiveTranscription();
       stopLivePcmPlayback(true);
+      void stopPcmLiveText(false);
       if (pcmAudioCtx) {
         void pcmAudioCtx.close().catch(() => {});
         pcmAudioCtx = null;
@@ -3826,9 +4676,35 @@ Double-tap either temple to clear the display.</textarea>
     drawCanvas.addEventListener('pointerup', stopDrawing);
     drawCanvas.addEventListener('pointercancel', stopDrawing);
 
+    function drawVectorHudPreset() {
+      resetDrawCanvas();
+      currentImageSource = drawCanvas;
+      bmpDither.checked = false;
+      drawCtx.lineWidth = 2;
+      drawCtx.strokeRect(20, 14, 536, 108);
+      drawCtx.beginPath();
+      drawCtx.arc(92, 68, 34, 0, Math.PI * 2);
+      drawCtx.moveTo(92, 68);
+      drawCtx.lineTo(116, 48);
+      drawCtx.moveTo(156, 40);
+      drawCtx.lineTo(296, 40);
+      drawCtx.lineTo(316, 56);
+      drawCtx.lineTo(440, 56);
+      drawCtx.stroke();
+      drawCtx.font = 'bold 16px monospace';
+      drawCtx.textBaseline = 'alphabetic';
+      drawCtx.fillText('HDG 042°', 156, 32);
+      drawCtx.font = '13px monospace';
+      drawCtx.fillText('ALT 128m   DIST 1.4km   ETA 04:12', 156, 86);
+      drawCtx.fillText('1-BIT VECTOR HUD (dither: none)', 156, 106);
+      if (currentTabId === 'tab-images') void renderBmpHudPreview();
+      logEvent('bmp preset', 'Rendered crisp 1-bit Vector HUD schematic (dither: none)');
+    }
+
     bmpPresetFlowBtn.addEventListener('click', drawFlowchartPreset);
     bmpPresetChartBtn.addEventListener('click', drawBarChartPreset);
     bmpPresetGridBtn.addEventListener('click', drawTestGridPreset);
+    bmpPresetVectorBtn.addEventListener('click', drawVectorHudPreset);
     bmpCanvasClearBtn.addEventListener('click', () => {
       resetDrawCanvas();
       currentImageSource = drawCanvas;
@@ -3919,6 +4795,48 @@ Double-tap either temple to clear the display.</textarea>
         logEvent('sendNotification', `Sent "${payload.title}" (0x4B)`);
       } catch (err) {
         logEvent('sendNotification error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyNotifyDwellBtn.addEventListener('click', async () => {
+      const mode = 1;
+      const staySeconds = Number(notifyStayInput.value) || 5;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setNotificationAutoDisplay)', `mode=${mode}, staySeconds=${staySeconds}`);
+        return;
+      }
+      try {
+        await client.setNotificationAutoDisplay(mode, staySeconds);
+        logEvent('setNotificationAutoDisplay', `mode=${mode}, staySeconds=${staySeconds} (0x4F)`);
+      } catch (err) {
+        logEvent('setNotificationAutoDisplay error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    timerStartBtn.addEventListener('click', async () => {
+      const seconds = Number(timerSecondsInput.value) || 60;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setHardwareCountdown)', `${seconds}s (fw 1.6.6 draws garbled digits — use Text Teleprompter Countdown Header for crisp digits)`);
+        return;
+      }
+      try {
+        await client.setHardwareCountdown(seconds, true);
+        logEvent('setHardwareCountdown', `Started ${seconds}s hardware timer (0x07)`);
+      } catch (err) {
+        logEvent('setHardwareCountdown error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    timerStopBtn.addEventListener('click', async () => {
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setHardwareCountdown)', 'enabled=false');
+        return;
+      }
+      try {
+        await client.setHardwareCountdown(0, false);
+        logEvent('setHardwareCountdown', 'Cleared hardware timer (0x07)');
+      } catch (err) {
+        logEvent('setHardwareCountdown error', err instanceof Error ? err.message : String(err));
       }
     });
 
@@ -4084,6 +5002,40 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
+    pushScheduleBtn.addEventListener('click', async () => {
+      const records = [
+        { title: 'Standup Meeting', time: '09:30', location: 'Room 4B' },
+        { title: 'Hardware Review', time: '14:00', location: 'Lab 2' },
+      ];
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDashboardSchedule)', `${records.length} sample schedule items`);
+        return;
+      }
+      try {
+        await client.setDashboardSchedule(records);
+        logEvent('setDashboardSchedule', `Pushed ${records.length} schedule items (0x06 sub 0x03)`);
+      } catch (err) {
+        logEvent('setDashboardSchedule error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    pushStocksBtn.addEventListener('click', async () => {
+      const items = [
+        { code: 'G1', company: 'Even Realities', price: '599.00', change: '+12.50', rate: '+2.4%' },
+        { code: 'BLE', company: 'Web Bluetooth', price: '100.0', change: '+0.80', rate: '+0.8%' },
+      ];
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setDashboardStocks)', `${items.length} sample stock items`);
+        return;
+      }
+      try {
+        await client.setDashboardStocks(items);
+        logEvent('setDashboardStocks', `Pushed ${items.length} stock ticker(s) (0x06 sub 0x04)`);
+      } catch (err) {
+        logEvent('setDashboardStocks error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
     // --- Display Geometry, Settings & Microphone Observer ---
     heightRange.addEventListener('input', () => {
       heightVal.textContent = heightRange.value;
@@ -4169,6 +5121,70 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
+    applyLongPressBtn.addEventListener('click', async () => {
+      const enabled = longPressEnableInput.checked;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setLongPressEnabled)', `enabled=${enabled}`);
+        return;
+      }
+      try {
+        await client.setLongPressEnabled(enabled);
+        logEvent('setLongPressEnabled', `enabled=${enabled} (0x26 sub 0x07)`);
+      } catch (err) {
+        logEvent('setLongPressEnabled error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    applyHeadUpMicBtn.addEventListener('click', async () => {
+      const disabled = headUpMicDisableInput.checked;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (setHeadUpMicDisabled)', `disabled=${disabled}`);
+        return;
+      }
+      try {
+        await client.setHeadUpMicDisabled(disabled);
+        logEvent('setHeadUpMicDisabled', `disabled=${disabled} (0x26 sub 0x08)`);
+      } catch (err) {
+        logEvent('setHeadUpMicDisabled error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    sendRawBtn.addEventListener('click', async () => {
+      const tokens = rawHexInput.value.trim().split(/[\s,]+/).filter(Boolean);
+      if (!tokens.length || tokens.some((t) => !/^(?:0x)?[0-9a-fA-F]{1,2}$/.test(t))) {
+        logEvent('sendRawCommand error', 'Enter space-separated hex bytes such as "29 01"');
+        return;
+      }
+      const bytes = new Uint8Array(tokens.map((t) => parseInt(t, 16)));
+      const target = rawTargetSel.value;
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (sendRawCommand)', `target=${target}, [${toHexPreview(bytes, 20)}]`);
+        return;
+      }
+      try {
+        await client.sendRawCommand(bytes, { target });
+        logEvent('sendRawCommand', `Sent ${bytes.length} B to ${target} [${toHexPreview(bytes, 20)}]`);
+      } catch (err) {
+        logEvent('sendRawCommand error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    unpairBtn.addEventListener('click', async () => {
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('Preview (unpair)', 'Connect an arm first before clearing BLE bond (0x47)');
+        return;
+      }
+      if (!window.confirm('Send Bluetooth unpair command (0x47) to clear glasses bonding?')) {
+        return;
+      }
+      try {
+        await client.unpair();
+        logEvent('unpair', 'Sent 0x47 unpair command');
+      } catch (err) {
+        logEvent('unpair error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
     function toHexPreview(bytes, limit = 32) {
       const slice = bytes.subarray(0, limit);
       const hex = Array.from(slice, (b) => b.toString(16).padStart(2, '0')).join(' ');
@@ -4192,8 +5208,10 @@ Double-tap either temple to clear the display.</textarea>
         stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
+        await stopPcmLiveText(true);
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
+        renderHudMirrorFromInputs();
         if (capturedPcmSamples > 0) {
           loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, DEFAULT_LC3.sampleRateHz);
         }
@@ -4436,12 +5454,69 @@ Double-tap either temple to clear the display.</textarea>
       const mode = getPcmOutputMode();
       const streaming = Boolean(activePcm?.isActive);
       pcmLangField.hidden = mode !== 'transcribe';
+      if (pcmMirrorRow) pcmMirrorRow.hidden = mode !== 'transcribe';
       pcmTranscriptPanel.hidden = mode !== 'transcribe' && pcmFinalTranscript.length === 0 && !pcmSpeechActive;
       for (const radio of pcmOutputRadios) radio.disabled = streaming;
       pcmLangSel.disabled = streaming;
+      if (pcmMirrorGlassesCheckbox) pcmMirrorGlassesCheckbox.disabled = streaming;
       pcmToggleBtn.textContent = streaming
         ? (mode === 'transcribe' ? 'Stop Live Transcription' : 'Stop PCM Stream')
         : (mode === 'transcribe' ? 'Start Live Transcription' : 'Start PCM Stream');
+    }
+
+    async function stopPcmLiveText(clear = true) {
+      if (pcmLivePushTimer !== null) {
+        clearTimeout(pcmLivePushTimer);
+        pcmLivePushTimer = null;
+      }
+      pcmLivePendingText = '';
+      const live = pcmLiveText;
+      pcmLiveText = null;
+      if (live) {
+        try {
+          await live.stop(clear);
+          if (clear && client.connectionState.status !== 'disconnected') {
+            logEvent('pcm live clear', 'Stopped 0x52 live transcript & cleared lenses (0x18)');
+          }
+        } catch (err) {
+          logEvent('pcm live stop warning', err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+
+    function flushPcmGlassesTranscript() {
+      if (!pcmLiveText?.isActive || !pcmLivePendingText) return;
+      const textToPush = pcmLivePendingText;
+      pcmLivePushTimer = null;
+      pcmLiveLastPushAt = Date.now();
+      void pcmLiveText.update(textToPush).catch((err) => {
+        logEvent('pcm live 0x52 error', err instanceof Error ? err.message : String(err));
+      });
+    }
+
+    function queuePcmGlassesTranscript(text, immediate = false) {
+      if (!pcmLiveText?.isActive) return;
+      const cleaned = text.trim();
+      if (!cleaned) return;
+      setHudMirrorMode('text');
+      liveHudMode.textContent = 'LIVE: TRANSCRIPT (0x52)';
+      liveHudPage.textContent = 'CAPTIONING';
+      liveHudDisplay.textContent = wrapLines(cleaned, 43).slice(-3).join('\n');
+
+      pcmLivePendingText = cleaned;
+      const elapsed = Date.now() - pcmLiveLastPushAt;
+      if (immediate && elapsed >= 150) {
+        if (pcmLivePushTimer !== null) {
+          clearTimeout(pcmLivePushTimer);
+          pcmLivePushTimer = null;
+        }
+        flushPcmGlassesTranscript();
+        return;
+      }
+      if (pcmLivePushTimer === null) {
+        const waitMs = Math.max(40, 220 - elapsed);
+        pcmLivePushTimer = setTimeout(flushPcmGlassesTranscript, waitMs);
+      }
     }
 
     function stopLiveTranscription() {
@@ -4557,19 +5632,26 @@ Double-tap either temple to clear the display.</textarea>
 
         rec.onresult = (event) => {
           let interim = '';
+          let sawFinal = false;
           for (let i = event.resultIndex; i < event.results.length; i += 1) {
             const result = event.results[i];
             const transcript = result[0]?.transcript ?? '';
             if (result.isFinal) {
               const trimmed = transcript.trim();
               if (trimmed) {
+                sawFinal = true;
                 pcmFinalTranscript = pcmFinalTranscript ? `${pcmFinalTranscript} ${trimmed}` : trimmed;
               }
             } else {
               interim += transcript;
             }
           }
-          renderTranscriptText(pcmFinalTranscript, interim.trim());
+          const cleanInterim = interim.trim();
+          renderTranscriptText(pcmFinalTranscript, cleanInterim);
+          const combined = [pcmFinalTranscript, cleanInterim].filter(Boolean).join(' ');
+          if (combined) {
+            queuePcmGlassesTranscript(combined, sawFinal);
+          }
         };
 
         rec.onerror = (event) => {
@@ -4794,8 +5876,10 @@ Double-tap either temple to clear the display.</textarea>
         stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
+        await stopPcmLiveText(true);
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
+        renderHudMirrorFromInputs();
         if (capturedPcmSamples > 0) {
           loadPcmPlayer(capturedPcmChunks, capturedPcmSamples, DEFAULT_LC3.sampleRateHz);
           logEvent(
@@ -4860,7 +5944,25 @@ Double-tap either temple to clear the display.</textarea>
       pcmLevelEl.textContent = '—';
 
       pcmDisplayPrimed = false;
-      if (pcmPrimeDisplayCheckbox.checked) {
+      await stopPcmLiveText(false);
+      if (outputMode === 'transcribe' && pcmMirrorGlassesCheckbox?.checked) {
+        try {
+          await cleanupActiveSessions();
+          pcmLiveLastPushAt = Date.now();
+          pcmLiveText = await client.startLiveText('Listening...', {
+            charsPerLine: 43,
+            visibleRows: 3,
+          });
+          setHudMirrorMode('text');
+          liveHudMode.textContent = 'LIVE: TRANSCRIPT (0x52)';
+          liveHudPage.textContent = 'CAPTIONING';
+          liveHudDisplay.textContent = 'Listening...';
+          logEvent('pcm live 0x52', 'Opened 0x52 live caption stream on lenses (also wakes mic gain path)');
+        } catch (err) {
+          pcmLiveText = null;
+          logEvent('pcm live 0x52 warning', err instanceof Error ? err.message : String(err));
+        }
+      } else if (pcmPrimeDisplayCheckbox.checked) {
         try {
           await client.clearScreen();
           await client.showStaticText('Listening...', { mode: 'streaming' });
@@ -4902,6 +6004,9 @@ Double-tap either temple to clear the display.</textarea>
               stopLiveTranscription();
               stopLivePcmPlayback(false);
               activePcm = null;
+              void stopPcmLiveText(true).then(() => {
+                renderHudMirrorFromInputs();
+              });
               void clearPrimedPcmDisplay();
               updatePcmUI(false);
               return;
@@ -4926,8 +6031,10 @@ Double-tap either temple to clear the display.</textarea>
         stopLiveTranscription();
         stopLivePcmPlayback(false);
         activePcm = null;
+        await stopPcmLiveText(true);
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
+        renderHudMirrorFromInputs();
         logEvent('startPcmStream error', err instanceof Error ? err.message : String(err));
       }
     });
@@ -5030,6 +6137,55 @@ Double-tap either temple to clear the display.</textarea>
         pcmFileInput.value = '';
       }
     });
+
+    // --- PWA Service Worker & Install Button ---
+    if (window.isSecureContext && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    let deferredInstallPrompt = null;
+    if (btnInstallApp && typeof Navigator !== 'undefined' && typeof Navigator.prototype?.install === 'function') {
+      btnInstallApp.hidden = false;
+    }
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      if (btnInstallApp) btnInstallApp.hidden = false;
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      if (btnInstallApp) btnInstallApp.hidden = true;
+      if (installStatusEl) installStatusEl.textContent = 'Installed as PWA app.';
+      logEvent('pwa', 'App installed');
+    });
+
+    if (btnInstallApp) {
+      btnInstallApp.addEventListener('click', async () => {
+        if (btnInstallApp.getAttribute('aria-disabled') === 'true') return;
+        btnInstallApp.setAttribute('aria-disabled', 'true');
+        if (installStatusEl) installStatusEl.textContent = '';
+        try {
+          if (typeof Navigator !== 'undefined' && typeof Navigator.prototype?.install === 'function') {
+            await navigator.install();
+          } else if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice?.outcome === 'accepted') {
+              deferredInstallPrompt = null;
+              btnInstallApp.hidden = true;
+            }
+          }
+        } catch (err) {
+          if (err?.name !== 'AbortError' && installStatusEl) {
+            installStatusEl.textContent = 'Install unavailable in this browser context.';
+          }
+        } finally {
+          btnInstallApp.removeAttribute('aria-disabled');
+        }
+      });
+    }
 
     drawFlowchartPreset();
     resetPcmWaveform();

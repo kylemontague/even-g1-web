@@ -1,6 +1,6 @@
 {
   "name": "even-g1-web",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dependency Web Bluetooth TypeScript library for Even Realities G1 smart glasses.",
   "license": "MIT",
   "author": "Kyle Montague",

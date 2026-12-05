@@ -73,6 +73,16 @@ export interface ScrollingTextOptions {
   loop?: boolean;
   /** Fixed header line; consumes one of the `linesPerPage` display lines. */
   headerLine?: ScrollingHeaderLine;
+  /** Automatically advance lines on `lineIntervalMs` timer. Set `false` for voice/manual driving via `jumpToLine()`. Default: `true`. */
+  autoAdvance?: boolean;
+  /** Called on initial render and whenever the top line index changes. */
+  onLineChange?: (info: ScrollLineChangeInfo) => void;
+}
+
+export interface ScrollLineChangeInfo {
+  lineIndex: number;
+  totalLines: number;
+  visibleLines: string[];
 }
 
 export interface PageController {
@@ -87,9 +97,78 @@ export interface PageController {
 
 export interface ScrollController {
   readonly isPaused: boolean;
+  readonly currentLineIndex: number;
+  readonly totalLines: number;
+  readonly lines: readonly string[];
   pause(): void;
   resume(): void;
+  jumpToLine(lineIndex: number): Promise<void>;
   stop(clear?: boolean): Promise<void>;
+}
+
+export interface LiveTextOptions {
+  /** Wrap width used to keep only the trailing visible rows on-lens. Default: `43`. */
+  charsPerLine?: number;
+  /** Visible text rows kept on screen (host-scrolled). Default: `3`. */
+  visibleRows?: number;
+  /** Send `0x18` clear before opening `0x52` so prior `0x4E` screens release. Default: `true`. */
+  clearFirst?: boolean;
+  /** Settle delay in ms after `0x18` clear and `0x52` init before streaming text. Default: `120`. */
+  initDelayMs?: number;
+  /** `0x53` session keepalive interval in ms (`0` disables). Default: `5000`. */
+  keepaliveIntervalMs?: number;
+  /** `0x52` flags byte (`0x00` normal, `0x01` paragraph/confirm bit). Default: `0x00`. */
+  flags?: number;
+}
+
+export interface LiveTextController {
+  readonly isActive: boolean;
+  readonly text: string;
+  update(text: string): Promise<void>;
+  append(delta: string): Promise<void>;
+  stop(clear?: boolean): Promise<void>;
+}
+
+export interface DashboardScheduleItem {
+  title: string;
+  time: string;
+  location?: string;
+}
+
+export interface DashboardStockItem {
+  code: string;
+  company: string;
+  price: string;
+  change: string;
+  rate: string;
+}
+
+export interface DashboardWidgetOptions {
+  /** Persisted firmware dashboard display mode byte (`0..255`). Default: `0`. */
+  displayMode?: number;
+  /** Persisted custom display area value (`0..255`). Default: `0`. */
+  area?: number;
+}
+
+export type HardwareSettingSub =
+  | 'doubleTap'
+  | 'brightnessPercent'
+  | 'longPressEnabled'
+  | 'headUpMicDisabled'
+  | number;
+
+export interface QuickNoteReleaseRecord {
+  slot: number;
+  timestamp: number;
+  uidHex: string;
+  raw: Uint8Array;
+}
+
+export interface QuickNoteReleaseEvent {
+  side: ArmSide;
+  seq: number;
+  variant: 'single' | 'list';
+  records: QuickNoteReleaseRecord[];
 }
 
 export interface G1EventMap {
@@ -97,10 +176,29 @@ export interface G1EventMap {
   tap: { side: ArmSide; count: 1 | 2 | 3 };
   longPressStart: { side: ArmSide };
   longPressEnd: { side: ArmSide };
+  doubleTapAction: { side: ArmSide };
+  quickNotePress: QuickNoteReleaseEvent;
   headTilt: { side: ArmSide; direction: 'up' | 'down' };
   wearState: { side: ArmSide; worn: boolean };
   battery: { side: ArmSide; percent: number };
+  chargingState: { side: ArmSide; charging: boolean };
+  caseState: { side: ArmSide; docked: boolean; lidOpen: boolean };
+  caseChargingState: { side: ArmSide; charging: boolean };
+  caseBattery: { side: ArmSide; percent: number };
   silentMode: { side: ArmSide; enabled: boolean };
+  brightness: { side: ArmSide; level: number; auto?: boolean };
+  displayPosition: { side: ArmSide; height: number; depth: number; raw: Uint8Array };
+  systemStatus: { side: ArmSide; idle: boolean; screenId: number; raw: Uint8Array };
+  serialNumber: { side: ArmSide; kind: 'glasses' | 'device'; serial: string; raw: Uint8Array };
+  deviceInfo: {
+    side: ArmSide;
+    masterFirmware: string;
+    slaveFirmware: string;
+    bleFirmware: string;
+    raw: Uint8Array;
+  };
+  hardwareSetting: { side: ArmSide; sub: number; value: number };
+  readback: { side: ArmSide; opcode: number; payload: Uint8Array };
   audioData: MicAudioChunk;
   /** Escape hatch for unmapped or firmware-specific opcodes. */
   raw: { side: ArmSide; opcode: number; payload: Uint8Array };
@@ -272,4 +370,55 @@ export interface MicStreamController {
   readonly bytesReceived: number;
   subscribe(observer: MicStreamObserver | ((chunk: MicAudioChunk) => void)): () => void;
   stop(): Promise<void>;
+}
+
+export type TeleprompterWorkMode = 'manual' | 'auto' | 'ai';
+
+export interface NativeTeleprompterProgressInfo {
+  progressPercent: number;
+  elapsedMs: number;
+  remainingMs: number;
+}
+
+export interface NativeTeleprompterOptions {
+  /** Left-column firmware mode icon: `'manual'` (0), `'auto'` (1), or `'ai'` animated mic (2). Default: `'manual'`. */
+  mode?: TeleprompterWorkMode;
+  /** Optional start countdown in seconds (`0..60`) shown on firmware before text begins. Default: `0` (immediate). */
+  countdownSeconds?: number;
+  /** Initial right-edge vertical progress bar (`0..100`). Default: `0`. */
+  progressPercent?: number;
+  /**
+   * Optional target talk duration in ms (e.g. `3 * 60_000` for a 3-minute talk).
+   * When positive, automatically fills the right-edge progress bar (`0x09 sub 0x02`) from `0%` to `100%`
+   * after any `countdownSeconds` finishes while the bottom-left firmware elapsed timer counts up.
+   */
+  talkDurationMs?: number;
+  /** Check cadence in ms for `talkDurationMs` progress updates (min `50` ms, default `2000` ms). */
+  progressIntervalMs?: number;
+  /** Called whenever talk-time progress advances to a new integer percentage. */
+  onProgress?: (info: NativeTeleprompterProgressInfo) => void;
+  /** Clear any active display surface (`0x18`) before `0x09` init. Default: `true`. */
+  clearFirst?: boolean;
+  /** Settle delay in ms after `0x18` clear before `0x09` init. Default: `100`. */
+  initDelayMs?: number;
+  /** `0x25 sub 0x04` teleprompter sync keepalive interval in ms (`0` disables). Default: `4000`. */
+  syncIntervalMs?: number;
+}
+
+export interface NativeTeleprompterUpdateOptions {
+  /** Vertical progress bar (`0..100`). Default: preserves current `progressPercent`. */
+  progressPercent?: number;
+  /** Highlight / scroll mark byte offset (`uint16`). Default: preserves current `markPosition`. */
+  markPosition?: number;
+  /** When `true`, sends `0x09 sub 0x07` (AI dark-light split highlight) instead of `0x09 sub 0x03`. Default: `false`. */
+  highlight?: boolean;
+}
+
+export interface NativeTeleprompterController {
+  readonly isActive: boolean;
+  readonly text: string;
+  readonly progressPercent: number;
+  updateText(text: string, options?: NativeTeleprompterUpdateOptions): Promise<void>;
+  setPosition(progressPercent: number, markPosition?: number): Promise<void>;
+  stop(clear?: boolean): Promise<void>;
 }

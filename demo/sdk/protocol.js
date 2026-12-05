@@ -7,7 +7,9 @@ export const OPCODE = {
     SILENT_MODE: 0x03,
     WHITELIST: 0x04,
     DASHBOARD_SYNC: 0x06,
+    COUNTDOWN_TIMER: 0x07,
     HEADUP_MODE: 0x08,
+    TELEPROMPTER: 0x09,
     NAVIGATION: 0x0a,
     HEADUP_ANGLE: 0x0b,
     MIC_CONTROL: 0x0e,
@@ -16,17 +18,43 @@ export const OPCODE = {
     CLEAR_EXIT: 0x18,
     QUICK_NOTE: 0x1e,
     BMP_END: 0x20,
+    QUICK_NOTE_RELEASE: 0x21,
     HEARTBEAT: 0x25,
     SETTINGS: 0x26,
     WEAR_DETECTION: 0x27,
+    BRIGHTNESS_QUERY: 0x29,
+    ANTI_SHAKE_QUERY: 0x2a,
     SILENT_MODE_QUERY: 0x2b,
     BATTERY: 0x2c,
+    WAKEUP_ANGLE_QUERY: 0x32,
+    GLASSES_SN_QUERY: 0x33,
+    DEVICE_SN_QUERY: 0x34,
+    SYSTEM_STATUS_QUERY: 0x39,
+    WEAR_DETECT_QUERY: 0x3a,
+    DISPLAY_POSITION_QUERY: 0x3b,
+    HARDWARE_SETTING_QUERY: 0x3f,
+    UNPAIR: 0x47,
     NOTIFICATION: 0x4b,
     INIT: 0x4d,
     SEND_TEXT: 0x4e,
+    NOTIFICATION_AUTO_DISPLAY: 0x4f,
+    DASHBOARD_STATE: 0x50,
+    LIVE_TEXT: 0x52,
+    LIVE_TEXT_KEEPALIVE: 0x53,
     MIC_AUDIO: 0xf1,
     TOUCH_EVENT: 0xf5,
     ACK_SUCCESS: 0xc9,
+};
+export const HARDWARE_SETTING_SUB = {
+    doubleTap: 0x05,
+    brightnessPercent: 0x06,
+    longPressEnabled: 0x07,
+    headUpMicDisabled: 0x08,
+};
+export const TELEPROMPTER_MODE_BYTE = {
+    manual: 0x00,
+    auto: 0x01,
+    ai: 0x02,
 };
 export const SCREEN_MODE_BYTE = {
     streaming: 0x31,
@@ -168,12 +196,11 @@ export function paginateLines(lines, linesPerPage = 5) {
  * Builds a `headerLine` renderer for `showScrollingText()` that counts down
  * to a target time. Above `secondsBelowMs` remaining it renders whole minutes
  * (`'10min'`, `'9min'`, ...) and re-renders once per minute; below it,
- * minutes and seconds (`'2:59'`, `'2:58'`, ...) re-rendered every second.
- * Time is always computed from the wall clock, so the rendered value stays
- * accurate even if a BLE write is delayed.
+ * minutes and seconds (`'2:55'`, `'2:50'`, ...) stepped every `secondsStepSeconds`
+ * (default `5s` to reduce BLE display churn).
  */
 export function createCountdownHeader(options = {}) {
-    const { target, totalMs, secondsBelowMs = 180000, finishedText = '0:00' } = options;
+    const { target, totalMs, secondsBelowMs = 180000, secondsStepSeconds = 5, finishedText = '0:00', } = options;
     if (target === undefined && totalMs === undefined) {
         throw new Error('createCountdownHeader requires target or totalMs');
     }
@@ -188,6 +215,10 @@ export function createCountdownHeader(options = {}) {
     if (!Number.isFinite(secondsBelowMs) || secondsBelowMs < 1000) {
         throw new Error('secondsBelowMs must be a finite number >= 1000');
     }
+    if (!Number.isFinite(secondsStepSeconds) || secondsStepSeconds < 1) {
+        throw new Error('secondsStepSeconds must be a finite number >= 1');
+    }
+    const stepSec = Math.max(1, Math.floor(secondsStepSeconds));
     const header = (() => {
         const remaining = targetMs - Date.now();
         if (remaining <= 0)
@@ -195,7 +226,8 @@ export function createCountdownHeader(options = {}) {
         if (remaining > secondsBelowMs) {
             return `${Math.floor(remaining / 60000)}min`;
         }
-        const totalSeconds = Math.floor(remaining / 1000);
+        const rawSec = Math.floor(remaining / 1000);
+        const totalSeconds = stepSec > 1 ? Math.max(stepSec, Math.floor(rawSec / stepSec) * stepSec) : rawSec;
         return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
     });
     Object.defineProperty(header, 'tickMs', {
@@ -203,7 +235,7 @@ export function createCountdownHeader(options = {}) {
             const remaining = targetMs - Date.now();
             if (remaining <= 0)
                 return Number.POSITIVE_INFINITY;
-            return remaining > secondsBelowMs ? 60000 : 1000;
+            return remaining > secondsBelowMs ? 60000 : stepSec * 1000;
         },
     });
     return header;
@@ -547,6 +579,223 @@ export function buildWearDetectionPacket(enabled) {
 export function buildMicControlPacket(enabled) {
     return new Uint8Array([OPCODE.MIC_CONTROL, enabled ? 0x01 : 0x00]);
 }
+/** Builds `0x50` master-only dashboard-state probe sent before opening a live `0x52` session. */
+export function buildLiveTextDashboardProbePacket() {
+    return new Uint8Array([OPCODE.DASHBOARD_STATE, 0x06, 0x00, 0x00, 0x01, 0x01]);
+}
+/** Builds `0x52` live-streaming text initialization packet. */
+export function buildLiveTextInitPacket() {
+    return new Uint8Array([OPCODE.LIVE_TEXT, 0x06, 0x00, 0x00, 0x01, 0x01]);
+}
+/** Builds `0x53` live-streaming text session keepalive packet (resets firmware 30s timeout). */
+export function buildLiveTextKeepalivePacket(seq = 0) {
+    return new Uint8Array([OPCODE.LIVE_TEXT_KEEPALIVE, 0x06, 0x00, seq & 0xff, 0x03, 0x00]);
+}
+/**
+ * Builds the 2-packet `0x52` live streaming update (line 1 marker + line 2 visible window).
+ * Keeps only the trailing `visibleRows` (default `3`) wrapped lines at `charsPerLine` (default `43`)
+ * so text scrolls smoothly upward on the glasses display.
+ */
+export function buildLiveTextPackets(text, seq = 0, options = {}) {
+    const charsPerLine = typeof options.charsPerLine === 'number' && Number.isFinite(options.charsPerLine) && options.charsPerLine >= 1
+        ? Math.floor(options.charsPerLine)
+        : 43;
+    const visibleRows = typeof options.visibleRows === 'number' && Number.isFinite(options.visibleRows) && options.visibleRows >= 1
+        ? Math.floor(options.visibleRows)
+        : 3;
+    const flags = (options.flags ?? 0x00) & 0xff;
+    const wrapped = wrapLines(text, charsPerLine);
+    const visibleLines = wrapped.slice(-visibleRows);
+    const visibleText = visibleLines.join('\n');
+    const textBytes = truncateUtf8(visibleText, 480);
+    const s1 = seq & 0xff;
+    const s2 = (seq + 1) & 0xff;
+    const line1Packet = new Uint8Array([
+        OPCODE.LIVE_TEXT,
+        0x0e,
+        0x00,
+        s1,
+        0x02,
+        0x02,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x0a,
+        0x0a,
+    ]);
+    const total2 = 13 + textBytes.length;
+    const line2Packet = new Uint8Array(total2);
+    line2Packet[0] = OPCODE.LIVE_TEXT;
+    line2Packet[1] = total2 & 0xff;
+    line2Packet[2] = (total2 >> 8) & 0xff;
+    line2Packet[3] = s2;
+    line2Packet[4] = 0x02;
+    line2Packet[5] = 0x02;
+    line2Packet[6] = 0x00;
+    line2Packet[7] = 0x02;
+    line2Packet[8] = 0x00;
+    line2Packet[9] = flags;
+    line2Packet[10] = 0x00;
+    line2Packet[11] = 0x00;
+    line2Packet.set(textBytes, 12);
+    line2Packet[total2 - 1] = 0x0a;
+    return {
+        packets: [line1Packet, line2Packet],
+        nextSeq: (seq + 2) & 0xff,
+        visibleText,
+    };
+}
+function appendTlv(out, tag, value, maxBytes) {
+    const bytes = truncateUtf8(value, maxBytes);
+    out.push(tag & 0xff, bytes.length & 0xff, ...bytes);
+}
+/** Builds `0x06 sub 0x03` dashboard calendar/schedule widget packet (up to 8 records). */
+export function buildDashboardSchedulePacket(records, options = {}, seq = 0) {
+    const safeRecords = records.slice(0, 8);
+    const displayMode = (options.displayMode ?? 0) & 0xff;
+    const area = (options.area ?? 0) & 0xff;
+    const body = [
+        seq & 0xff,
+        0x03,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        displayMode,
+        area,
+        0x03,
+        safeRecords.length & 0xff,
+    ];
+    for (const record of safeRecords) {
+        appendTlv(body, 0x01, record.title ?? '', 64);
+        appendTlv(body, 0x02, record.time ?? '', 32);
+        appendTlv(body, 0x03, record.location ?? '', 64);
+    }
+    const total = 3 + body.length;
+    const packet = new Uint8Array(total);
+    packet[0] = OPCODE.DASHBOARD_SYNC;
+    packet[1] = total & 0xff;
+    packet[2] = (total >> 8) & 0xff;
+    packet.set(body, 3);
+    return packet;
+}
+/** Builds `0x06 sub 0x04` dashboard stocks widget packet (up to 4 items). */
+export function buildDashboardStocksPacket(items, options = {}, seq = 0) {
+    const safeItems = items.slice(0, 4);
+    const displayMode = (options.displayMode ?? 0) & 0xff;
+    const area = (options.area ?? 0) & 0xff;
+    const body = [
+        seq & 0xff,
+        0x04,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        displayMode,
+        area,
+        0x02,
+        safeItems.length & 0xff,
+    ];
+    for (const item of safeItems) {
+        appendTlv(body, 0x01, item.code ?? '', 32);
+        appendTlv(body, 0x02, item.company ?? '', 64);
+        appendTlv(body, 0x03, item.price ?? '', 16);
+        appendTlv(body, 0x04, item.change ?? '', 16);
+        appendTlv(body, 0x05, item.rate ?? '', 16);
+    }
+    const total = 3 + body.length;
+    const packet = new Uint8Array(total);
+    packet[0] = OPCODE.DASHBOARD_SYNC;
+    packet[1] = total & 0xff;
+    packet[2] = (total >> 8) & 0xff;
+    packet.set(body, 3);
+    return packet;
+}
+/** Builds `0x06 sub 0x06` dashboard layout mode packet (`dispMode`, `area`). */
+export function buildDashboardLayoutPacket(displayMode, area = 0, seq = 0) {
+    return new Uint8Array([
+        OPCODE.DASHBOARD_SYNC,
+        0x07,
+        0x00,
+        seq & 0xff,
+        0x06,
+        displayMode & 0xff,
+        area & 0xff,
+    ]);
+}
+/**
+ * Builds `0x07` native firmware countdown timer packet (`0x07 <u32 LE seconds> <enable>`).
+ * Note: firmware 1.6.6 draws corrupted digits on `0x07`; `createCountdownHeader()` is recommended for legible text countdowns.
+ */
+export function buildHardwareCountdownPacket(seconds, enabled = true) {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+        throw new RangeError('Countdown seconds must be a non-negative finite number.');
+    }
+    const secs = Math.min(0xffffffff, Math.floor(seconds)) >>> 0;
+    const packet = new Uint8Array(6);
+    packet[0] = OPCODE.COUNTDOWN_TIMER;
+    new DataView(packet.buffer).setUint32(1, secs, true);
+    packet[5] = enabled ? 0x01 : 0x00;
+    return packet;
+}
+/** Builds `0x4F` notification auto-display dwell-time configuration packet. */
+export function buildNotificationAutoDisplayPacket(mode, staySeconds = 5) {
+    if (!Number.isFinite(mode) || !Number.isFinite(staySeconds)) {
+        throw new RangeError('Notification auto-display parameters must be finite numbers.');
+    }
+    const safeStay = Math.max(0, Math.min(255, Math.round(staySeconds)));
+    return new Uint8Array([OPCODE.NOTIFICATION_AUTO_DISPLAY, mode & 0xff, safeStay]);
+}
+/** Builds `0x26 sub 0x07` long-press enable/disable configuration packet. */
+export function buildLongPressEnablePacket(enabled, seq = 0) {
+    return new Uint8Array([OPCODE.SETTINGS, 0x06, 0x00, seq & 0xff, 0x07, enabled ? 0x01 : 0x00]);
+}
+/** Builds `0x26 sub 0x08` head-up mic disable toggle packet (`disabled=true` prevents dashboard mic auto-start). */
+export function buildHeadUpMicDisablePacket(disabled, seq = 0) {
+    return new Uint8Array([OPCODE.SETTINGS, 0x06, 0x00, seq & 0xff, 0x08, disabled ? 0x01 : 0x00]);
+}
+/** Builds `0x47` Bluetooth unpair command. Requires charging-case pairing sequence to re-pair. */
+export function buildUnpairPacket() {
+    return new Uint8Array([OPCODE.UNPAIR]);
+}
+/** Builds `0x29` brightness + auto-brightness readback query packet. */
+export function buildBrightnessQueryPacket() {
+    return new Uint8Array([OPCODE.BRIGHTNESS_QUERY]);
+}
+/** Builds `0x3B` display height/depth readback query packet. */
+export function buildDisplayPositionQueryPacket() {
+    return new Uint8Array([OPCODE.DISPLAY_POSITION_QUERY]);
+}
+/** Builds `0x39` per-lens system status readback query packet. */
+export function buildSystemStatusQueryPacket() {
+    return new Uint8Array([OPCODE.SYSTEM_STATUS_QUERY]);
+}
+/** Builds `0x33` (glasses SN) or `0x34` (device SN) serial number readback query packet. */
+export function buildSerialNumberQueryPacket(kind = 'glasses') {
+    return new Uint8Array([kind === 'device' ? OPCODE.DEVICE_SN_QUERY : OPCODE.GLASSES_SN_QUERY]);
+}
+/** Builds `0x3F <sub>` hardware setting readback query packet. */
+export function buildHardwareSettingQueryPacket(sub) {
+    const code = typeof sub === 'number' ? sub : HARDWARE_SETTING_SUB[sub];
+    if (typeof code !== 'number' || !Number.isFinite(code)) {
+        throw new RangeError(`Invalid hardware setting sub-command: ${String(sub)}.`);
+    }
+    return new Uint8Array([OPCODE.HARDWARE_SETTING_QUERY, code & 0xff]);
+}
+/** Builds `0x2C <platform>` device info + firmware version + battery readback query (`1` Android, `2` iOS). */
+export function buildDeviceInfoQueryPacket(platform = 'android') {
+    return new Uint8Array([OPCODE.BATTERY, platform === 'ios' ? 0x02 : 0x01]);
+}
+/** Builds a single-byte readback query packet (for opcodes in `0x29..0x3E`). */
+export function buildReadbackQueryPacket(opcode) {
+    if (!Number.isFinite(opcode)) {
+        throw new RangeError('Readback opcode must be a finite number.');
+    }
+    return new Uint8Array([opcode & 0xff]);
+}
 function frameNavPacket(body) {
     const total = 3 + body.length;
     const packet = new Uint8Array(total);
@@ -669,6 +918,34 @@ export function buildNavPanoramicPackets(seqStart, wireBytes) {
     }
     return { packets, nextSeq: seq };
 }
+const READBACK_GENERIC_OPCODES = new Set([
+    0x2a,
+    0x2d,
+    0x2e,
+    0x32,
+    0x35,
+    0x36,
+    0x37,
+    0x38,
+    0x3a,
+    0x3c,
+    0x3d,
+    0x3e,
+]);
+function toHexString(bytes) {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function decodeAsciiSerial(bytes) {
+    const chars = [];
+    for (let i = 0; i < bytes.length; i += 1) {
+        const b = bytes[i];
+        if (b === 0x00)
+            break;
+        if (b >= 0x20 && b <= 0x7e)
+            chars.push(String.fromCharCode(b));
+    }
+    return chars.join('').trim();
+}
 /** Translates raw NUS RX notifications into high-level events. */
 export function decodeInboundPacket(side, data) {
     if (data.length < 2)
@@ -690,15 +967,72 @@ export function decodeInboundPacket(side, data) {
             case 0x05: return { type: 'tap', side, count: 3 };
             case 0x06: return { type: 'wearState', side, worn: true };
             case 0x07: return { type: 'wearState', side, worn: false };
+            case 0x08: return { type: 'caseState', side, docked: true, lidOpen: true };
+            case 0x09: return { type: 'chargingState', side, charging: data.length >= 3 ? data[2] !== 0 : true };
+            case 0x0a:
+                return data.length >= 3 && data[2] <= 100
+                    ? { type: 'battery', side, percent: data[2] }
+                    : null;
+            case 0x0b: return { type: 'caseState', side, docked: true, lidOpen: false };
+            case 0x0e: return { type: 'caseChargingState', side, charging: data.length >= 3 ? data[2] !== 0 : true };
+            case 0x0f:
+                return data.length >= 3 && data[2] <= 100
+                    ? { type: 'caseBattery', side, percent: data[2] }
+                    : null;
+            case 0x12:
+                return data.length >= 3
+                    ? { type: 'brightness', side, level: data[2] }
+                    : null;
             case 0x17: return { type: 'longPressStart', side };
             case 0x18: return { type: 'longPressEnd', side };
+            case 0x20: return { type: 'doubleTapAction', side };
             default: return null;
         }
+    }
+    if (opcode === OPCODE.QUICK_NOTE_RELEASE && data.length >= 7) {
+        const frameLen = data[1];
+        const seq = data[3] ?? 0;
+        if (frameLen === 0x0f && data.length >= 15) {
+            const slice = data.slice(7, 15);
+            return {
+                type: 'quickNotePress',
+                side,
+                seq,
+                variant: 'single',
+                records: [{ slot: 1, timestamp: 0, uidHex: toHexString(slice), raw: slice }],
+            };
+        }
+        const count = data[5] ?? 0;
+        const records = [];
+        const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        for (let i = 0; i < count; i += 1) {
+            const offset = 6 + i * 9;
+            if (offset + 9 > data.length)
+                break;
+            records.push({
+                slot: data[offset],
+                timestamp: view.getUint32(offset + 1, true),
+                uidHex: toHexString(data.subarray(offset + 5, offset + 9)),
+                raw: data.slice(offset + 1, offset + 9),
+            });
+        }
+        return { type: 'quickNotePress', side, seq, variant: 'list', records };
+    }
+    if (opcode === OPCODE.BRIGHTNESS_QUERY && data.length >= 4 && sub === 0x65) {
+        return { type: 'brightness', side, level: data[2], auto: data[3] !== 0 };
     }
     if (opcode === OPCODE.BATTERY && data.length >= 3 && sub === 0x66) {
         if (data[2] > 100)
             return null;
-        return { type: 'battery', side, percent: data[2] };
+        const deviceInfo = data.length >= 15
+            ? {
+                masterFirmware: `${data[7]}.${data[8]}.${data[9]}`,
+                slaveFirmware: `${data[10]}.${data[11]}.${data[12]}`,
+                bleFirmware: `${data[13]}.${data[14]}`,
+                raw: data.slice(),
+            }
+            : undefined;
+        return { type: 'battery', side, percent: data[2], ...(deviceInfo ? { deviceInfo } : {}) };
     }
     if (opcode === OPCODE.SILENT_MODE_QUERY && data.length >= 3 && sub === 0x69) {
         if (data[2] === 0x0c || data[2] === 0x0a) {
@@ -706,8 +1040,199 @@ export function decodeInboundPacket(side, data) {
         }
         return null;
     }
+    if ((opcode === OPCODE.GLASSES_SN_QUERY || opcode === OPCODE.DEVICE_SN_QUERY) && data.length >= 3) {
+        const startIdx = sub === OPCODE.ACK_SUCCESS || sub === 0x66 || sub === 0x65 ? 2 : 1;
+        const serial = decodeAsciiSerial(data.subarray(startIdx));
+        if (!serial)
+            return null;
+        return {
+            type: 'serialNumber',
+            side,
+            kind: opcode === OPCODE.DEVICE_SN_QUERY ? 'device' : 'glasses',
+            serial,
+            raw: data.slice(),
+        };
+    }
+    if (opcode === OPCODE.SYSTEM_STATUS_QUERY && data.length >= 2) {
+        return {
+            type: 'systemStatus',
+            side,
+            idle: sub === 0x00,
+            screenId: sub,
+            raw: data.slice(),
+        };
+    }
+    if (opcode === OPCODE.DISPLAY_POSITION_QUERY && data.length >= 3) {
+        const hasPrefix = data.length >= 4 && (sub === OPCODE.ACK_SUCCESS || sub === 0x65 || sub === 0x66 || sub === 0x69);
+        const height = hasPrefix ? data[2] : data[1];
+        const depth = hasPrefix ? data[3] : data[2];
+        return {
+            type: 'displayPosition',
+            side,
+            height,
+            depth,
+            raw: data.slice(),
+        };
+    }
+    if (opcode === OPCODE.HARDWARE_SETTING_QUERY && data.length >= 4 && data[2] === OPCODE.ACK_SUCCESS) {
+        return {
+            type: 'hardwareSetting',
+            side,
+            sub: data[1],
+            value: data[3],
+        };
+    }
+    if (READBACK_GENERIC_OPCODES.has(opcode)) {
+        return { type: 'readback', side, opcode, payload: data.slice() };
+    }
     if (sub === OPCODE.ACK_SUCCESS || sub === 0xca) {
         return { type: 'ack', side, opcode, ok: sub === OPCODE.ACK_SUCCESS };
     }
     return null;
+}
+function normalizeWords(text) {
+    return text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+}
+/**
+ * Matches live speech recognition text against wrapped teleprompter lines,
+ * scanning strictly forward from `currentIndex` to track speaker progress without jumping back.
+ */
+export function matchTeleprompterProgress(spokenText, lines, currentIndex, options = {}) {
+    if (!lines.length || !spokenText.trim())
+        return Math.max(0, currentIndex);
+    const spokenWords = normalizeWords(spokenText);
+    if (!spokenWords.length)
+        return Math.max(0, currentIndex);
+    const start = Math.max(0, Math.min(lines.length - 1, Math.floor(currentIndex)));
+    const lookahead = options.lookaheadLines ?? 8;
+    const minMatchWords = options.minMatchWords ?? 2;
+    const end = Math.min(lines.length - 1, start + Math.max(0, lookahead));
+    const tailWords = spokenWords.slice(-8);
+    let bestIdx = start;
+    let bestScore = 0;
+    for (let idx = start; idx <= end; idx += 1) {
+        const lineWords = normalizeWords(lines[idx] ?? '');
+        if (!lineWords.length)
+            continue;
+        // Count ordered word matches from the trailing spoken window into the candidate line.
+        let lineCursor = 0;
+        let orderedHits = 0;
+        let consecutive = 0;
+        let maxConsecutive = 0;
+        let lastMatchLinePos = -2;
+        for (const word of tailWords) {
+            let foundAt = -1;
+            for (let li = lineCursor; li < lineWords.length; li += 1) {
+                if (lineWords[li] === word) {
+                    foundAt = li;
+                    break;
+                }
+            }
+            if (foundAt !== -1) {
+                orderedHits += 1;
+                consecutive = foundAt === lastMatchLinePos + 1 ? consecutive + 1 : 1;
+                if (consecutive > maxConsecutive)
+                    maxConsecutive = consecutive;
+                lastMatchLinePos = foundAt;
+                lineCursor = foundAt + 1;
+            }
+        }
+        const singleDistinctiveHit = lineWords.length <= 2 &&
+            orderedHits === 1 &&
+            tailWords.some((w) => w.length >= 5 && lineWords.includes(w));
+        if (orderedHits < minMatchWords && !singleDistinctiveHit)
+            continue;
+        // Prefer exact/closer forward progress; penalize distant jumps unless clearly stronger.
+        const distancePenalty = (idx - start) * 0.25;
+        const score = orderedHits * 2 + maxConsecutive - distancePenalty;
+        if (score > bestScore) {
+            bestScore = score;
+            bestIdx = idx;
+        }
+    }
+    return bestIdx;
+}
+const TELEPROMPTER_MAX_BYTES = 512;
+const TELEPROMPTER_CHUNK_BYTES = 170;
+function frameTeleprompterChunkedPackets(actionId, b9, b10, b11, text, seq = 0, timestampMs = Date.now()) {
+    const safeBytes = truncateUtf8(text, TELEPROMPTER_MAX_BYTES);
+    const chunks = safeBytes.length > 0 ? chunkUtf8Bytes(safeBytes, TELEPROMPTER_CHUNK_BYTES) : [new Uint8Array(0)];
+    const totalChunks = chunks.length;
+    return chunks.map((chunk, i) => {
+        const chunkIdx = i + 1;
+        const isFinal = chunkIdx === totalChunks;
+        const totalLen = 12 + chunk.length + (isFinal ? 8 : 0);
+        const packet = new Uint8Array(totalLen);
+        const view = new DataView(packet.buffer);
+        packet[0] = OPCODE.TELEPROMPTER;
+        view.setUint16(1, totalLen, true);
+        packet[3] = seq & 0xff;
+        packet[4] = actionId & 0xff;
+        view.setUint16(5, totalChunks, true);
+        view.setUint16(7, chunkIdx, true);
+        packet[9] = b9 & 0xff;
+        packet[10] = b10 & 0xff;
+        packet[11] = b11 & 0xff;
+        packet.set(chunk, 12);
+        if (isFinal) {
+            view.setBigInt64(12 + chunk.length, BigInt(Math.trunc(timestampMs)), true);
+        }
+        return packet;
+    });
+}
+/**
+ * Builds `0x09 sub 0x01` native firmware teleprompter init packet(s).
+ * Supports up to 512 UTF-8 bytes of visible text chunked safely across BLE packets.
+ */
+export function buildTeleprompterInitPackets(text, options = {}, seq = 0) {
+    const countdown = Number.isFinite(options.countdownSeconds)
+        ? Math.max(0, Math.min(60, Math.round(options.countdownSeconds)))
+        : 0;
+    const progress = Number.isFinite(options.progressPercent)
+        ? Math.max(0, Math.min(100, Math.round(options.progressPercent)))
+        : 0;
+    const modeByte = TELEPROMPTER_MODE_BYTE[options.mode ?? 'manual'] & 0x0f;
+    return frameTeleprompterChunkedPackets(0x01, countdown, modeByte, progress, text, seq, options.timestampMs ?? Date.now());
+}
+/** Builds `0x09 sub 0x02` 16-byte position / progress update packet. */
+export function buildTeleprompterPositionPacket(progressPercent, markPosition = 0, seq = 0, timestampMs = Date.now()) {
+    const progress = Number.isFinite(progressPercent)
+        ? Math.max(0, Math.min(100, Math.round(progressPercent)))
+        : 0;
+    const mark = Number.isFinite(markPosition)
+        ? Math.max(0, Math.min(0xffff, Math.floor(markPosition)))
+        : 0;
+    const packet = new Uint8Array(16);
+    const view = new DataView(packet.buffer);
+    packet[0] = OPCODE.TELEPROMPTER;
+    view.setUint16(1, 16, true);
+    packet[3] = seq & 0xff;
+    packet[4] = 0x02;
+    packet[5] = progress;
+    view.setUint16(6, mark, true);
+    view.setBigInt64(8, BigInt(Math.trunc(timestampMs)), true);
+    return packet;
+}
+/** Builds `0x09 sub 0x03` (or `0x07` highlight) native teleprompter text update packet(s). */
+export function buildTeleprompterTextPackets(text, options = {}, seq = 0) {
+    const progress = Number.isFinite(options.progressPercent)
+        ? Math.max(0, Math.min(100, Math.round(options.progressPercent)))
+        : 0;
+    const mark = Number.isFinite(options.markPosition)
+        ? Math.max(0, Math.min(0xffff, Math.floor(options.markPosition)))
+        : 0;
+    return frameTeleprompterChunkedPackets(options.highlight ? 0x07 : 0x03, progress, mark & 0xff, (mark >> 8) & 0xff, text, seq, options.timestampMs ?? Date.now());
+}
+/** Builds `0x09 sub 0x05` native teleprompter exit packet. */
+export function buildTeleprompterExitPacket(seq = 0) {
+    return new Uint8Array([OPCODE.TELEPROMPTER, 0x06, 0x00, seq & 0xff, 0x05, 0x01]);
+}
+/** Builds `0x25 sub 0x04` native teleprompter app-sync keepalive packet. */
+export function buildTeleprompterSyncPacket(seq = 0) {
+    return new Uint8Array([OPCODE.HEARTBEAT, 0x06, 0x00, seq & 0xff, 0x04, 0x00]);
 }

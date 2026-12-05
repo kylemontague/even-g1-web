@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EvenG1Client } from '../dist/index.js';
 import {
+  HARDWARE_SETTING_SUB,
   NUS_RX_CHAR_UUID,
   NUS_SERVICE_UUID,
   NUS_TX_CHAR_UUID,
   OPCODE,
+  SCREEN_MODE_BYTE,
+  TELEPROMPTER_MODE_BYTE,
 } from '../dist/protocol.js';
 
 const originalNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -819,6 +822,302 @@ test('autoSyncTime sends 0x06 time sync on connect/reconnect by default and sync
     assert.equal(devNoSync.writesWithoutResponse[0][0], OPCODE.INIT);
   } finally {
     manualClient.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('startLiveText 0x52/0x53, widgets 0x06, timer 0x07, dwell 0x4F, settings 0x26, and unpair 0x47', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client({ autoSyncTime: false });
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+
+    const live = await client.startLiveText('Initial', { keepaliveIntervalMs: 60, initDelayMs: 0 });
+    assert.equal(live.isActive, true);
+    assert.equal(live.text, 'Initial');
+    await live.append(' words');
+    assert.equal(live.text, 'Initial words');
+    await live.update('Updated caption');
+    assert.equal(live.text, 'Updated caption');
+    await new Promise((r) => setTimeout(r, 85));
+    await live.stop(true);
+    assert.equal(live.isActive, false);
+
+    // Clear (0x18) runs before right-arm-only dashboard probe (0x50), then 0x52 init, then text (seq=1, flags=0x00)
+    const rightOps = rightDev.writesWithoutResponse.map((w) => w[0]);
+    const clearIdx = rightOps.indexOf(OPCODE.CLEAR_EXIT);
+    const probeIdx = rightOps.indexOf(OPCODE.DASHBOARD_STATE);
+    const liveInitIdx = rightDev.writesWithoutResponse.findIndex((w) => w[0] === OPCODE.LIVE_TEXT && w[4] === 0x01);
+    const firstTextIdx = rightDev.writesWithoutResponse.findIndex((w) => w[0] === OPCODE.LIVE_TEXT && w[4] === 0x02);
+    assert.ok(clearIdx >= 0 && clearIdx < probeIdx, 'expected 0x18 clear before 0x50 probe');
+    assert.ok(probeIdx < liveInitIdx, 'expected right-arm 0x50 probe before 0x52 init');
+    assert.ok(!leftDev.writesWithoutResponse.some((w) => w[0] === OPCODE.DASHBOARD_STATE), '0x50 probe is right-arm only');
+    assert.equal(rightDev.writesWithoutResponse[firstTextIdx][3], 1, 'first 0x52 fragment seq must start at 1');
+    assert.equal(rightDev.writesWithoutResponse[firstTextIdx][9], 0x00, 'fragment 1 flags must be 0x00');
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.LIVE_TEXT_KEEPALIVE));
+    assert.ok(rightDev.writesWithoutResponse.filter((w) => w[0] === OPCODE.CLEAR_EXIT).length >= 2);
+
+    await client.setDashboardSchedule([{ title: 'Standup', time: '09:30', location: 'Zoom' }]);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.DASHBOARD_SYNC && w[4] === 0x03));
+
+    await client.setDashboardStocks([{ code: 'NVDA', company: 'NVIDIA', price: '140', change: '+2', rate: '+1%' }]);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.DASHBOARD_SYNC && w[4] === 0x04));
+
+    await client.setDashboardLayout(1, 2);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.DASHBOARD_SYNC && w[4] === 0x06));
+
+    await client.setHardwareCountdown(45, true);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.COUNTDOWN_TIMER && w[1] === 45 && w[5] === 1));
+
+    await client.setNotificationAutoDisplay(1, 10);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.NOTIFICATION_AUTO_DISPLAY && w[1] === 1 && w[2] === 10));
+
+    await client.setLongPressEnabled(false);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.SETTINGS && w[4] === 0x07 && w[5] === 0x00));
+
+    await client.setHeadUpMicDisabled(true);
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.SETTINGS && w[4] === 0x08 && w[5] === 0x01));
+
+    await client.unpair('right');
+    assert.ok(rightDev.writesWithoutResponse.some((w) => w[0] === OPCODE.UNPAIR));
+    assert.deepEqual(client.connectionState, { left: true, right: false, status: 'partial' });
+
+    await client.unpair('both');
+    assert.ok(leftDev.writesWithoutResponse.some((w) => w[0] === OPCODE.UNPAIR));
+    assert.deepEqual(client.connectionState, { left: false, right: false, status: 'disconnected' });
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('syncState, readback queries, and inbound 0xF5/0x21 notifications emit typed client events', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client({ autoSyncTime: false });
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+
+    const events = {
+      brightness: [],
+      battery: [],
+      deviceInfo: [],
+      silentMode: [],
+      displayPosition: [],
+      systemStatus: [],
+      serialNumber: [],
+      hardwareSetting: [],
+      readback: [],
+      caseState: [],
+      caseBattery: [],
+      chargingState: [],
+      caseChargingState: [],
+      doubleTapAction: [],
+      quickNotePress: [],
+    };
+    for (const key of Object.keys(events)) {
+      client.on(key, (ev) => events[key].push(ev));
+    }
+
+    await client.syncState('right');
+    await client.requestSerialNumber('glasses', 'left');
+    await client.requestReadback(0x32, 'right');
+
+    const sentOpcodes = rightDev.writesWithoutResponse.map((w) => w[0]);
+    for (const expected of [
+      OPCODE.BATTERY,
+      OPCODE.SILENT_MODE_QUERY,
+      OPCODE.BRIGHTNESS_QUERY,
+      OPCODE.DISPLAY_POSITION_QUERY,
+      OPCODE.SYSTEM_STATUS_QUERY,
+      OPCODE.HARDWARE_SETTING_QUERY,
+      0x32,
+    ]) {
+      assert.ok(sentOpcodes.includes(expected), `expected readback 0x${expected.toString(16)}`);
+    }
+    assert.ok(leftDev.writesWithoutResponse.some((w) => w[0] === OPCODE.GLASSES_SN_QUERY));
+
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.BRIGHTNESS_QUERY, 0x65, 22, 0x01]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.BATTERY, 0x66, 91, 0, 0, 0, 0, 1, 6, 6, 1, 6, 6, 2, 0]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.SILENT_MODE_QUERY, 0x69, 0x0a]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.DISPLAY_POSITION_QUERY, 0xc9, 5, 3]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.SYSTEM_STATUS_QUERY, 0x01, 0x00]));
+    leftDev.rx.emitNotify(new Uint8Array([OPCODE.GLASSES_SN_QUERY, 0xc9, ...new TextEncoder().encode('G1_L_001\0')]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.HARDWARE_SETTING_QUERY, HARDWARE_SETTING_SUB.longPressEnabled, 0xc9, 0x01]));
+    rightDev.rx.emitNotify(new Uint8Array([0x32, 0x10]));
+    leftDev.rx.emitNotify(new Uint8Array([OPCODE.TOUCH_EVENT, 0x08]));
+    leftDev.rx.emitNotify(new Uint8Array([OPCODE.TOUCH_EVENT, 0x0f, 82]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.TOUCH_EVENT, 0x09, 0x01]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.TOUCH_EVENT, 0x0e, 0x00]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.TOUCH_EVENT, 0x20]));
+    rightDev.rx.emitNotify(new Uint8Array([OPCODE.QUICK_NOTE_RELEASE, 0x0f, 0, 3, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]));
+
+    assert.equal(events.brightness[0].level, 22);
+    assert.equal(events.brightness[0].auto, true);
+    assert.equal(events.battery[0].percent, 91);
+    assert.equal(events.deviceInfo[0].masterFirmware, '1.6.6');
+    assert.equal(events.silentMode[0].enabled, false);
+    assert.equal(events.displayPosition[0].height, 5);
+    assert.equal(events.systemStatus[0].idle, false);
+    assert.equal(events.serialNumber[0].serial, 'G1_L_001');
+    assert.equal(events.hardwareSetting[0].sub, HARDWARE_SETTING_SUB.longPressEnabled);
+    assert.equal(events.readback[0].opcode, 0x32);
+    assert.deepEqual(events.caseState[0], { side: 'left', docked: true, lidOpen: true });
+    assert.deepEqual(events.caseBattery[0], { side: 'left', percent: 82 });
+    assert.deepEqual(events.chargingState[0], { side: 'right', charging: true });
+    assert.deepEqual(events.caseChargingState[0], { side: 'right', charging: false });
+    assert.deepEqual(events.doubleTapAction[0], { side: 'right' });
+    assert.equal(events.quickNotePress[0].variant, 'single');
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('showScrollingText autoAdvance: false supports jumpToLine() and onLineChange progress tracking', async () => {
+  const rightDev = createMockDevice('Even G1_42_R_JUMP');
+  setMockBluetooth({
+    async requestDevice() {
+      return rightDev;
+    },
+  });
+
+  const client = new EvenG1Client({ autoSyncTime: false });
+  const changes = [];
+  try {
+    await client.pairArm('right');
+    const scroller = await client.showScrollingText('L1\nL2\nL3\nL4', {
+      linesPerPage: 2,
+      lineIntervalMs: 100,
+      autoAdvance: false,
+      onLineChange: (info) => changes.push(info),
+    });
+
+    assert.equal(scroller.currentLineIndex, 0);
+    assert.equal(scroller.totalLines, 4);
+    assert.deepEqual(scroller.lines, ['L1', 'L2', 'L3', 'L4']);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].lineIndex, 0);
+
+    const writesAfterInit = rightDev.writesWithoutResponse.length;
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(rightDev.writesWithoutResponse.length, writesAfterInit, 'autoAdvance: false must not auto-scroll');
+
+    await scroller.jumpToLine(2);
+    assert.equal(scroller.currentLineIndex, 2);
+    assert.equal(changes[changes.length - 1].lineIndex, 2);
+    assert.deepEqual(changes[changes.length - 1].visibleLines, ['L3', 'L4']);
+
+    await scroller.stop(true);
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('showScrollingText opens with 0x31 and uses clean 0x51 swaps concurrently on subsequent renders', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client({ autoSyncTime: false });
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const base = rightDev.writesWithoutResponse.length;
+    const scroller = await client.showScrollingText('A\nB\nC', {
+      linesPerPage: 2,
+      lineIntervalMs: 100,
+    });
+
+    await new Promise((r) => setTimeout(r, 260));
+    await scroller.stop(false);
+
+    const screenBytes = rightDev.writesWithoutResponse
+      .slice(base)
+      .filter((w) => w[0] === OPCODE.SEND_TEXT)
+      .map((w) => w[4]);
+    assert.ok(screenBytes.length >= 2);
+    assert.equal(screenBytes[0], SCREEN_MODE_BYTE.streaming);
+    for (let i = 1; i < screenBytes.length; i += 1) {
+      assert.equal(screenBytes[i], SCREEN_MODE_BYTE.interactive);
+    }
+    const leftTextCount = leftDev.writesWithoutResponse.filter((w) => w[0] === OPCODE.SEND_TEXT).length;
+    assert.equal(leftTextCount, screenBytes.length);
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('startTeleprompter 0x09 sends clear, init, position, updateText, 0x25 sync, and exit cleanly', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client({ autoSyncTime: false });
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const tp = await client.startTeleprompter('Opening line', {
+      mode: 'ai',
+      countdownSeconds: 2,
+      progressPercent: 10,
+      initDelayMs: 0,
+      syncIntervalMs: 40,
+    });
+
+    assert.equal(tp.isActive, true);
+    assert.equal(tp.text, 'Opening line');
+
+    await tp.setPosition(45, 12);
+    await tp.updateText('Next segment', { progressPercent: 75, highlight: true });
+    await new Promise((r) => setTimeout(r, 95));
+    await tp.stop(true);
+    assert.equal(tp.isActive, false);
+
+    const rWrites = rightDev.writesWithoutResponse;
+    assert.ok(rWrites.some((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x01 && w[10] === TELEPROMPTER_MODE_BYTE.ai));
+    assert.ok(rWrites.some((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x02 && w[5] === 45));
+    assert.ok(rWrites.some((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x07 && w[9] === 75));
+    assert.ok(rWrites.some((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x05));
+    assert.ok(rWrites.some((w) => w[0] === OPCODE.HEARTBEAT && w[4] === 0x04));
+    assert.ok(rWrites.filter((w) => w[0] === OPCODE.CLEAR_EXIT).length >= 2);
+    assert.ok(leftDev.writesWithoutResponse.some((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x01));
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('startTeleprompter talkDurationMs drives ambient 0% -> 100% progress updates cleanly', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client({ autoSyncTime: false });
+  const progressEvents = [];
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const tp = await client.startTeleprompter('Three-minute thesis script', {
+      mode: 'ai',
+      talkDurationMs: 200,
+      progressIntervalMs: 50,
+      initDelayMs: 0,
+      syncIntervalMs: 0,
+      onProgress: (info) => progressEvents.push(info),
+    });
+
+    await new Promise((r) => setTimeout(r, 270));
+    assert.ok(progressEvents.length >= 2, `expected multiple progress ticks, got ${progressEvents.length}`);
+    assert.equal(progressEvents[progressEvents.length - 1].progressPercent, 100);
+    assert.equal(tp.progressPercent, 100);
+
+    await tp.updateText('Closing remarks', { highlight: true });
+    const latestUpdate = rightDev.writesWithoutResponse
+      .slice()
+      .reverse()
+      .find((w) => w[0] === OPCODE.TELEPROMPTER && w[4] === 0x07);
+    assert.ok(latestUpdate, 'expected 0x07 update packet');
+    assert.equal(latestUpdate[9], 100, 'updateText without explicit progressPercent preserves current ambient %');
+
+    await tp.stop(true);
+    assert.equal(tp.isActive, false);
+  } finally {
+    client.disconnect();
     restoreNavigator();
   }
 });

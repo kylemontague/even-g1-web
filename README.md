@@ -20,8 +20,11 @@ Minimal, zero-dependency Web Bluetooth TypeScript SDK for **Even Realities G1** 
 ## Requirements & Browser Support
 
 - **Browser:** Chromium-based desktop or Android browser supporting [Web Bluetooth](https://developer.mozilla.org/en-US/docs/Web/API/Web_Bluetooth_API) (Chrome, Edge, Opera). Safari and Firefox do not currently ship Web Bluetooth.
+- **Recommended Chrome Flags (for reliable pairing & Silent Reconnect):** On desktop Chrome, open these flags and enable both (then relaunch Chrome):
+  - `chrome://flags/#enable-experimental-web-platform-features` — enables `navigator.bluetooth.getDevices()` and `watchAdvertisements()`
+  - `chrome://flags/#enable-web-bluetooth-new-permissions-backend` — persists BLE device permissions across page reloads (also supported when installed as a PWA)
 - **Secure context:** Must be served over `https://` (or `http://localhost` during local development).
-- **Silent reconnection (`reconnect()`):** Uses `navigator.bluetooth.getDevices()`, which requires persistent Web Bluetooth permissions (e.g., an installed PWA or Chrome's `chrome://flags/#enable-web-bluetooth-new-permissions-backend` flag).
+- **Silent reconnection (`reconnect()`):** Uses `navigator.bluetooth.getDevices()`, which requires persistent Web Bluetooth permissions (e.g., an installed PWA or Chrome's `chrome://flags/#enable-web-bluetooth-new-permissions-backend` + `chrome://flags/#enable-experimental-web-platform-features` flags).
 - **Node.js (build only):** Node 18+ with TypeScript `^5.7.0` if compiling from source.
 
 ---
@@ -57,7 +60,9 @@ npm install --save-dev @types/web-bluetooth
 
 Calling `pairArm()` opens the browser's Web Bluetooth device picker filtered to nearby `Even G1` / `G1_` devices so the user can select an arm (pairing if needed) and connect its GATT service. Because Web Bluetooth requires a separate user gesture per device prompt, wire separate buttons for the left and right arms, and optionally call `reconnect()` on load.
 
-> **First-Time Hardware Pairing Mode:** For initial pairing with a new browser/host, Even G1 requires a physical pairing sequence:
+> **First-Time Hardware Pairing Mode & Chrome Flags:**
+> - **Desktop Chrome recommended:** Enable `chrome://flags/#enable-experimental-web-platform-features` and `chrome://flags/#enable-web-bluetooth-new-permissions-backend` (or install the playground as a PWA) for reliable GATT pairing and persistent Silent Reconnect.
+> - **G1 pairing sequence:**
 > 1. Disconnect or turn off Bluetooth on any phone running the Even app so it isn't holding the BLE link.
 > 2. Fold the glasses (**left temple first**), place them in the charging case, plug the case into USB-C power, and wait **5 seconds**.
 > 3. **Open the case lid** (keep the glasses inside the open case) so both arms enter BLE pairing mode.
@@ -276,6 +281,81 @@ const pcm = await new Lc3StreamDecoder(g1, { mode: 'assist' }).start({
 rec.start(dest.stream.getAudioTracks()[0]);
 ```
 
+#### Recipe: Live Captions (`0x52`)
+
+Use native live-streaming text (`0x52` / `0x53`) for fast incremental captions without sending full-page static frames on every word:
+
+```ts
+const live = await g1.startLiveText('Listening...');
+await live.append('Hello from Even G1!');
+await live.stop(true);
+```
+
+#### Recipe: Voice-Following Speaker Teleprompter
+
+Combine `showScrollingText(..., { autoAdvance: false })` with `Lc3StreamDecoder`, Web Speech `SpeechRecognition`, and `matchTeleprompterProgress()` so the teleprompter automatically tracks your spoken progress and jumps to the active line:
+
+```ts
+import { matchTeleprompterProgress } from 'even-g1-web/protocol';
+
+const scroller = await g1.showScrollingText(scriptText, {
+  autoAdvance: false,
+  onLineChange: ({ lineIndex, totalLines }) => {
+    console.log(`Progress: ${lineIndex + 1}/${totalLines}`);
+  },
+});
+
+rec.onresult = (e) => {
+  const spoken = Array.from(e.results).map((r) => r[0].transcript).join(' ');
+  const nextLine = matchTeleprompterProgress(spoken, scroller.lines, scroller.currentLineIndex);
+  if (nextLine > scroller.currentLineIndex) {
+    void scroller.jumpToLine(nextLine);
+  }
+};
+```
+
+#### Recipe: Native Firmware Teleprompter (`0x09` / `0x25 sub 0x04`)
+
+Use the firmware's native 2-column teleprompter UI (`startTeleprompter()`) for a left-column clock + mode/mic icon, 5-line text column, and right vertical progress bar:
+
+```ts
+const tp = await g1.startTeleprompter(scriptWindow, {
+  mode: 'ai',                 // Left column: wall clock + mic wave + elapsed H:MM:SS
+  talkDurationMs: 3 * 60_000, // Far-right vertical progress bar fills 0% -> 100% over 3 min
+  onProgress: ({ progressPercent }) => console.log(`${progressPercent}%`),
+});
+
+await tp.updateText(nextLines, { highlight: true }); // Preserves current talk progress %
+await tp.stop(true);
+```
+
+#### Recipe: Crisp 1-Bit Vector HUD (No Dithering)
+
+For high-contrast geometric overlays, instrumentation, or schematic wireframes drawn onto a 576×136 `<canvas>`, set `dither: 'none'` and `padding: 0, offsetY: 0` (when your artwork already respects bezel margins) to keep every 1-pixel vector stroke sharp:
+
+```ts
+await g1.showBitmap(vectorCanvas, { dither: 'none', threshold: 128, padding: 0, offsetY: 0 });
+```
+
+#### Recipe: Hold-to-Talk Assistant (`0xF5 0x17`/`0x18`)
+
+When disconnected from the Even phone app, the left temple long-press forwards `longPressStart` / `longPressEnd` directly to the connected browser (`setLongPressEnabled(true)` via `0x26 sub 0x07`). Pair it with `Lc3StreamDecoder` and `startLiveText()` for push-to-talk voice capture:
+
+```ts
+await g1.setLongPressEnabled(true);
+let session = null;
+g1.on('longPressStart', async () => {
+  await g1.clearScreen();
+  await g1.showStaticText('Listening...', { mode: 'streaming' });
+  session = await new Lc3StreamDecoder(g1, { mode: 'assist' }).start({ onPcm: feedAudio });
+});
+g1.on('longPressEnd', async () => {
+  await session?.stop();
+  session = null;
+  await g1.clearScreen();
+});
+```
+
 If a host Bluetooth stack rejects unacknowledged writes, pass `writeMode: 'withResponse'` to the constructor:
 
 ```ts
@@ -307,31 +387,50 @@ import { Lc3StreamDecoder, Lc3Decoder, Lc3Encoder } from 'even-g1-web/lc3';
 | `disconnect` | `disconnect(): void` | Cleans up any active pager/scroller, stops the keepalive heartbeat, removes GATT listeners, and disconnects both arms. |
 | `showStaticText` | `showStaticText(text: string, options?: StaticTextOptions): Promise<void>` | Stops any prior active pager/scroller, word-wraps `text`, and displays page 1. Defaults: `mode: 'static'`, `charsPerLine: 40`, `linesPerPage: 5`. |
 | `showPaginatedText` | `showPaginatedText(text: string, options?: PaginatedTextOptions): Promise<PageController>` | Stops any prior active pager/scroller, splits text into pages, displays page 1, and optionally binds left/right single taps to prev/next page. |
-| `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Stops any prior active pager/scroller and streams a sliding 5-line teleprompter window at `lineIntervalMs` (default `1400ms`, min `100ms`), with optional fixed `headerLine` (string or function with `tickMs` cadence). |
-| `createCountdownHeader` | `createCountdownHeader(options?: CountdownHeaderOptions): CountdownHeaderFn` | Builds a `headerLine` countdown renderer (`'10min' ... '2:59'`) with adaptive minute/second re-render cadence. |
+| `showScrollingText` | `showScrollingText(text: string, options?: ScrollingTextOptions): Promise<ScrollController>` | Stops any prior active pager/scroller and streams a sliding 5-line teleprompter window concurrently to both arms (`0x31` open → `0x51` clean swap) with optional fixed `headerLine`, `autoAdvance`, and `jumpToLine()`. |
+| `startTeleprompter` | `startTeleprompter(text: string, options?: NativeTeleprompterOptions): Promise<NativeTeleprompterController>` | Starts the firmware's native 2-column teleprompter (`0x09` / `0x25 sub 0x04`) with left clock + mode/mic icon + elapsed `H:MM:SS`, right progress bar, and optional `talkDurationMs` ambient time-remaining pacing (`0%` → `100%`). |
+| `startLiveText` | `startLiveText(initialText?: string, options?: LiveTextOptions): Promise<LiveTextController>` | Starts a native incremental live-text stream (`0x18` clear → `0x50` right probe → `0x52` / `0x53`) returning `update()`, `append()`, and `stop(clear?)`. |
+| `matchTeleprompterProgress` | `matchTeleprompterProgress(spokenText, lines, currentIndex, options?): number` | Pure fuzzy word-overlap helper (exported from root & `/protocol`) returning the forward line index to jump to. |
+| `createCountdownHeader` | `createCountdownHeader(options?: CountdownHeaderOptions): CountdownHeaderFn` | Builds a `headerLine` countdown renderer (`'10min'` minute ticks, then `'2:55'`, `'2:50'`, ... stepped every `secondsStepSeconds` = `5`s below 3 minutes). |
 | `showBitmap` | `showBitmap(source: BmpImageSource, options?: BmpSendOptions): Promise<void>` | Converts a canvas, image, RGBA buffer, or raw BMP to 576×136 1-bit monochrome BMP (default `padding: 12`, `offsetY: 12`; pass `0` for full-bleed) and streams `0x15` → `0x20` → `0x16` CRC32-XZ. |
 | `sendNotification` | `sendNotification(notification: G1Notification): Promise<void>` | Sends a native NCS notification (`0x4B`) chunked at 176 UTF-8 bytes. |
 | `setNotificationWhitelist` | `setNotificationWhitelist(apps: AppWhitelistEntry[]): Promise<void>` | Updates allowed notification app entries (`0x04`). |
+| `setNotificationAutoDisplay` | `setNotificationAutoDisplay(mode: number, staySeconds?: number): Promise<void>` | Configures notification banner auto-display mode and dwell duration (`0x4F`). |
+| `setHardwareCountdown` | `setHardwareCountdown(seconds: number, enabled?: boolean): Promise<void>` | Sets native hardware countdown timer (`0x07`). Note: fw 1.6.6 renders garbled digits on-lens; prefer `createCountdownHeader()` for readable countdown digits. |
 | `setQuickNote` | `setQuickNote(slot: 1 \| 2 \| 3 \| 4, title: string, text: string): Promise<void>` | Adds or updates a persistent dashboard Quick Note (`0x1E`). |
 | `deleteQuickNote` | `deleteQuickNote(slot: 1 \| 2 \| 3 \| 4): Promise<void>` | Deletes a persistent Quick Note (`0x1E`). |
 | `startNavigation` | `startNavigation(info: NavigationInfo, options?: NavigationStartOptions): Promise<NavigationController>` | Starts turn-by-turn navigation (`0x0A`) with optional blank map bootstrap & SYNC keepalive. |
 | `setDashboardVisible` | `setDashboardVisible(visible: boolean, position?: number): Promise<void>` | Shows or hides the G1 dashboard at position `0..8` (`0x26 0x07`). |
-| `syncDashboard` | `syncDashboard(options?: DashboardSyncOptions): Promise<void>` | Syncs local clock, timezone, weather icon, and temperature (`0x06`). |
+| `syncDashboard` | `syncDashboard(options?: DashboardSyncOptions): Promise<void>` | Syncs local clock, timezone, weather icon, and temperature (`0x06 sub 0x01`). |
+| `setDashboardSchedule` | `setDashboardSchedule(records: DashboardScheduleItem[], options?): Promise<void>` | Pushes schedule widget entries (`0x06 sub 0x03`). |
+| `setDashboardStocks` | `setDashboardStocks(items: DashboardStockItem[], options?): Promise<void>` | Pushes stock ticker cards (`0x06 sub 0x04`). |
+| `setDashboardLayout` | `setDashboardLayout(displayMode, area?): Promise<void>` | Updates dashboard dual/minimalist widget layout (`0x06 sub 0x06`). |
 | `syncTime` | `syncTime(date?: Date, options?): Promise<void>` | Convenience wrapper calling `syncDashboard()` with the provided or current `Date`. |
 | `setDisplayPosition` | `setDisplayPosition(height: number, depth: number, options?: DisplayPositionOptions): Promise<void>` | Sets virtual height (`0..8`) & depth (`1..9`) using two-step preview → commit (`0x26 0x08`). |
 | `setHeadUpAngle` | `setHeadUpAngle(angle: number): Promise<void>` | Sets head-tilt wake angle (`0..60°`, `0x0B`). |
 | `setHeadUpMode` | `setHeadUpMode(mode: HeadUpMode): Promise<void>` | Sets head-up tilt behavior (`'dashboard' \| 'none'`, `0x08`). |
 | `setDoubleTapAction` | `setDoubleTapAction(action: DoubleTapAction): Promise<void>` | Sets persistent double-tap temple action (`0x26 0x06`). |
+| `setLongPressEnabled` | `setLongPressEnabled(enabled: boolean): Promise<void>` | Enables/disables temple long-press gesture forwarding (`0x26 sub 0x07`). |
+| `setHeadUpMicDisabled` | `setHeadUpMicDisabled(disabled: boolean): Promise<void>` | Toggles voice mic suppression during head-up (`0x26 sub 0x08`). |
 | `setWearDetection` | `setWearDetection(enabled: boolean): Promise<void>` | Enables or disables wear detection (`0x27`). |
+| `unpair` | `unpair(side?: ArmSide \| 'both'): Promise<void>` | Sends Bluetooth unpair command (`0x47`) to clear bonding on the arm(s). |
 | `startMicrophone` | `startMicrophone(observer?, options?): Promise<MicStreamController>` | Opens mic (`0x0E`), subscribes observer(s) to continuous `0xF1` LC3 frames, and returns stream controls. |
 | `stopMicrophone` | `stopMicrophone(side?: ArmSide): Promise<void>` | Stops microphone capture (`0x0E 0x00`) and clears active observers. |
-| `Lc3StreamDecoder` | `new Lc3StreamDecoder(client, config?).start(observer?, options?): Promise<Lc3PcmStreamController>` | Decodes the mic LC3 stream to streaming float32/int16 PCM chunks via vendored liblc3 WASM, with frame-boundary reassembly, PLC loss concealment, arithmetic re-synchronisation, and `mode: 'raw' \| 'assist'` error handling (conceal-on-desync + optional mic auto-restart). |
-| `sendRawCommand` | `sendRawCommand(packet: Uint8Array, options?: RawCommandOptions): Promise<void>` | Serialized escape hatch to send custom packets to `'left'`, `'right'`, or `'both'`. |
+| `Lc3StreamDecoder` | `new Lc3StreamDecoder(client, config?).start(observer?, options?): Promise<Lc3PcmStreamController>` | Decodes the mic LC3 stream to streaming float32/int16 PCM chunks via vendored liblc3 WASM, with frame-boundary reassembly, PLC loss concealment, arithmetic re-synchronisation, and `mode: 'raw' \| 'assist'` error handling. |
+| `sendRawCommand` | `sendRawCommand(packet: Uint8Array, options?: RawCommandOptions): Promise<void>` | Serialized escape hatch to send custom packets to `'left'`, `'right'`, or `'both'`. See Do-Not-Send warning below before sending custom opcodes. |
 | `clearScreen` | `clearScreen(): Promise<void>` | Cleans up any active pager/scroller and sends the `0x18` clear/exit command to both connected arms. |
 | `setBrightness` | `setBrightness(level: number, auto?: boolean): Promise<void>` | Sets display brightness (`0`–`42`) or enables auto-brightness on the right arm. |
 | `setSilentMode` | `setSilentMode(enabled: boolean): Promise<void>` | Toggles silent mode (`0x03`) on both connected arms (`0x0C` on, `0x0A` off). |
 | `requestSilentMode` | `requestSilentMode(side?: ArmSide): Promise<void>` | Queries current Silent Mode state (`0x2B`); result arrives via `'silentMode'` event. |
-| `requestBattery` | `requestBattery(side?: ArmSide): Promise<void>` | Queries battery percentage (`0x2C`, default `'right'`). Result arrives via `'battery'` event. |
+| `requestBattery` | `requestBattery(side?: ArmSide): Promise<void>` | Queries battery percentage (`0x2C`, default `'right'`). Emits `'battery'` and full `'deviceInfo'` (when extended payload present). |
+| `requestBrightness` | `requestBrightness(side?: ArmSide): Promise<void>` | Queries brightness & auto mode (`0x29`); emits `'brightness'`. |
+| `requestDisplayPosition` | `requestDisplayPosition(side?: ArmSide): Promise<void>` | Queries display height & depth (`0x3B`); emits `'displayPosition'`. |
+| `requestSystemStatus` | `requestSystemStatus(side?: ArmSide): Promise<void>` | Queries worn/docked/silent/lid status (`0x39`); emits `'systemStatus'`. |
+| `requestSerialNumber` | `requestSerialNumber(kind?: 'glasses' \| 'device', side?: ArmSide): Promise<void>` | Queries hardware serial (`0x34` / `0x33`); emits `'serialNumber'`. |
+| `requestDeviceInfo` | `requestDeviceInfo(side?: ArmSide, platform?): Promise<void>` | Queries firmware version, battery & device info (`0x2C`); emits `'deviceInfo'` & `'battery'`. |
+| `requestHardwareSetting` | `requestHardwareSetting(sub: HardwareSettingSub, side?: ArmSide): Promise<void>` | Queries extended hardware setting (`0x3F`, subs `0x05..0x08`); emits `'hardwareSetting'`. |
+| `requestReadback` | `requestReadback(opcode: number, side?: ArmSide): Promise<void>` | Sends any supported generic readback query (`0x23..0x3A`); emits `'readback'` and any decoded typed event. |
+| `syncState` | `syncState(side?: ArmSide): Promise<void>` | Convenience batch dispatching `requestBrightness`, `requestDeviceInfo`, `requestSilentMode`, `requestDisplayPosition`, `requestSystemStatus`, and `requestHardwareSetting` queries. |
 
 ### Display Modes (`TextDisplayMode`)
 
@@ -351,10 +450,26 @@ import { Lc3StreamDecoder, Lc3Decoder, Lc3Encoder } from 'even-g1-web/lc3';
 | `longPressEnd` | `{ side: ArmSide }` | TouchBar press-and-hold released (`0xF5 0x18`). |
 | `headTilt` | `{ side: ArmSide; direction: 'up' \| 'down' }` | Head-up (`0x02`) or head-down (`0x03`) dashboard gesture. |
 | `wearState` | `{ side: ArmSide; worn: boolean }` | Glasses put on (`0x06`) or taken off (`0x07`). |
-| `battery` | `{ side: ArmSide; percent: number }` | Battery percentage (`0`–`100`) returned after `requestBattery()`. |
+| `battery` | `{ side: ArmSide; percent: number }` | Battery percentage (`0`–`100`) returned after `requestBattery()` / `requestDeviceInfo()`. |
 | `silentMode` | `{ side: ArmSide; enabled: boolean }` | Current Silent Mode status returned after `requestSilentMode()` (`0x2B`). |
+| `brightness` | `{ side: ArmSide; level: number; auto?: boolean }` | Current brightness (`0..42`) & optional auto flag (`0x29` query or `0xF5 0x12` passive event). |
+| `caseState` | `{ side: ArmSide; docked: boolean; lidOpen: boolean }` | Charging case dock/lid events (`0xF5 0x08` / `0xF5 0x0B`). |
+| `caseBattery` | `{ side: ArmSide; percent: number }` | Charging case battery percentage (`0xF5 0x0F`). |
+| `chargingState` | `{ side: ArmSide; charging: boolean }` | Lens charging state notification (`0xF5 0x09`). |
+| `caseChargingState` | `{ side: ArmSide; charging: boolean }` | Charging case charging state notification (`0xF5 0x0E`). |
+| `doubleTapAction` | `{ side: ArmSide }` | Double-tap action notification (`0xF5 0x20`). |
+| `quickNotePress` | `{ side: ArmSide; seq: number; variant: 'single' \| 'list'; records: QuickNoteReleaseRecord[] }` | Right-temple QuickNote long-press release (`0x21`, 15-byte single or 4-slot list dump). |
+| `deviceInfo` | `{ side: ArmSide; masterFirmware: string; slaveFirmware: string; bleFirmware: string; raw: Uint8Array }` | Extended firmware versions & device info (`0x2C`). |
+| `serialNumber` | `{ side: ArmSide; kind: 'glasses' \| 'device'; serial: string; raw: Uint8Array }` | Hardware serial string (`0x34` / `0x33`). |
+| `displayPosition` | `{ side: ArmSide; height: number; depth: number; raw: Uint8Array }` | Virtual height & depth readback (`0x3B`). |
+| `systemStatus` | `{ side: ArmSide; idle: boolean; screenId: number; raw: Uint8Array }` | System idle flag & active screen ID (`0x39`). |
+| `hardwareSetting` | `{ side: ArmSide; sub: number; value: number }` | Extended setting readback (`0x3F`, subs `0x05..0x08`). |
+| `readback` | `{ side: ArmSide; opcode: number; payload: Uint8Array }` | Generic readback response for `0x23..0x3A`. |
 | `audioData` | `{ side: ArmSide; seq: number; data: Uint8Array; timestamp: number }` | Defensive copy of inbound `0xF1` LC3 audio frames while microphone streaming is active. |
 | `raw` | `{ side: ArmSide; opcode: number; payload: Uint8Array }` | Escape hatch receiving a defensive copy of every inbound NUS notification. |
+
+> [!WARNING]
+> **Do-Not-Send Opcodes (`sendRawCommand`):** The SDK intentionally excludes destructive firmware maintenance commands. Never send DFU bootloader / factory mode (`0x4A` bit 0 / OTA flash), user data / QuickNote reset (`0x26 sub 0x01`), or factory hardware debug packets (`0x05`) unless you are performing authorized service recovery.
 
 ---
 
@@ -389,7 +504,7 @@ npm run build       # Compile ES modules + declarations to dist/ and browser bun
 npm test            # Run zero-dependency node:test unit & mocked BLE suite
 ```
 
-[`index.html`](index.html) provides both a documentation landing page for **GitHub Pages** (`https://kylemontague.github.io/even-g1-web/`, via Settings → Pages → Deploy from branch) and a **Live Web Bluetooth SDK Playground** powered by `demo/sdk/` (automatically updated by `npm run build`). Visitors on GitHub Pages—or locally via `npx serve .` / `python3 -m http.server` on `http://localhost`—can scan and pair their Even G1 arms, test `static`, `interactive`, `paginated`, and `scrolling` modes, adjust brightness/silent mode, and inspect real-time hardware events before integrating the SDK.
+[`index.html`](index.html) provides both a documentation landing page for **GitHub Pages** (`https://kylemontague.github.io/even-g1-web/`, via Settings → Pages → Deploy from branch) and an **installable PWA Live Web Bluetooth SDK Playground** (`manifest.webmanifest` + `sw.js`) powered by `demo/sdk/` (automatically updated by `npm run build`). Visitors on GitHub Pages—or locally via `npx serve .` / `python3 -m http.server` on `http://localhost`—can install the app, scan and pair their Even G1 arms, test `static`, `interactive`, `paginated`, `scrolling` (including voice-following), and `live` modes, push schedule/stocks/timer/dwell settings, inspect hardware state sync & case events, and verify LC3/PCM pipelines before integrating the SDK.
 
 ## License
 
