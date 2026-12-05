@@ -46,6 +46,10 @@ export type { CountdownHeaderFn, CountdownHeaderOptions } from './protocol.js';
 export type {
   AppWhitelistEntry,
   ArmSide,
+  BitmapAnimationController,
+  BitmapAnimationFrame,
+  BitmapAnimationOptions,
+  BitmapFrameInfo,
   BleWriteMode,
   BmpDitherMode,
   BmpEncodeOptions,

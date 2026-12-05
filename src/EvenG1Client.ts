@@ -68,8 +68,12 @@ import type {
   AppWhitelistEntry,
   ArmSide,
   BleWriteMode,
+  BitmapAnimationController,
+  BitmapAnimationOptions,
+  BitmapAnimationFrame,
   BmpImageSource,
   BmpSendOptions,
+  BmpTransferProgress,
   ConnectionState,
   DashboardScheduleItem,
   DashboardStockItem,
@@ -1015,15 +1019,37 @@ export class EvenG1Client {
       ? Math.max(0, Math.min(100, Math.floor(rawDelay)))
       : 8;
 
+    await this.streamBmpFrame(
+      buildBmpPackets(bmp),
+      packetDelayMs,
+      options.concurrent === true,
+      options.onProgress,
+    );
+  }
+
+  /**
+   * Streams prebuilt 0x15 data, 0x20 end, and 0x16 CRC packets to the
+   * connected arms. Each arm keeps a strictly sequential write loop (one
+   * in-flight GATT operation per connection); `concurrent` overlaps the two
+   * arms so binocular frames land roughly twice as fast.
+   */
+  private async streamBmpFrame(
+    packets: { dataPackets: Uint8Array[]; endPacket: Uint8Array; crcPacket: Uint8Array },
+    packetDelayMs: number,
+    concurrent: boolean,
+    onProgress?: (progress: BmpTransferProgress) => void,
+  ): Promise<void> {
+    const { dataPackets, endPacket, crcPacket } = packets;
+
     await this.enqueueTx(async () => {
       const sendSide = async (side: ArmSide): Promise<void> => {
         if (!this.arms[side]?.device.gatt?.connected) return;
 
         for (let i = 0; i < dataPackets.length; i++) {
           await this.writeArm(side, dataPackets[i]);
-          if (options.onProgress) {
+          if (onProgress) {
             try {
-              options.onProgress({
+              onProgress({
                 side,
                 sentPackets: i + 1,
                 totalPackets: dataPackets.length,
@@ -1047,13 +1073,207 @@ export class EvenG1Client {
         await crcAck;
       };
 
-      if (options.concurrent) {
+      if (concurrent) {
         await Promise.all([sendSide('left'), sendSide('right')]);
       } else {
         await sendSide('left');
         await sendSide('right');
       }
     });
+  }
+
+  /**
+   * Experimental: plays a sequence of bitmap frames on the display,
+   * e-ink style. Frames are encoded and packetised up-front; each frame is
+   * streamed, held on screen for its duration, then the next frame streams.
+   * Supports pause/resume, stepping, jumping, looping, and live frame
+   * replacement (`setFrames`) for song-synced sequences such as chords.
+   */
+  async startBitmapAnimation(
+    frames: BitmapAnimationFrame[],
+    options: BitmapAnimationOptions = {},
+  ): Promise<BitmapAnimationController> {
+    this.clearActiveDisplay();
+    if (!Array.isArray(frames) || frames.length === 0) {
+      throw new Error('startBitmapAnimation requires at least one frame');
+    }
+
+    const rawFrameDuration = options.frameDurationMs ?? 1000;
+    const frameDurationMs =
+      Number.isFinite(rawFrameDuration) && rawFrameDuration >= 50
+        ? Math.floor(rawFrameDuration)
+        : 1000;
+    const loop = options.loop === true;
+    const autoplay = options.autoplay !== false;
+    const concurrent = options.concurrent === true;
+    const onFrame = options.onFrame;
+    const rawDelay = options.packetDelayMs ?? 8;
+    const packetDelayMs = Number.isFinite(rawDelay)
+      ? Math.max(0, Math.min(100, Math.floor(rawDelay)))
+      : 8;
+
+    const encodeFrame = async (frame: BitmapAnimationFrame) => {
+      if (!frame || frame.image === undefined) {
+        throw new Error('each animation frame requires an image');
+      }
+      const bmp = await imageToG1Bmp(frame.image, options);
+      const rawDuration = frame.durationMs ?? frameDurationMs;
+      const duration =
+        Number.isFinite(rawDuration) && rawDuration >= 50 ? Math.floor(rawDuration) : frameDurationMs;
+      return { packets: buildBmpPackets(bmp), durationMs: duration, label: frame.label };
+    };
+
+    let currentFrames = await Promise.all(frames.map(encodeFrame));
+    let current = 0;
+    let playing = false;
+    let paused = false;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let chain: Promise<void> = Promise.resolve();
+
+    const cleanup = () => {
+      stopped = true;
+      playing = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (this.activeDisplayCleanup === cleanup) {
+        this.activeDisplayCleanup = null;
+      }
+    };
+
+    const showFrame = async (index: number): Promise<void> => {
+      const frame = currentFrames[index];
+      await this.streamBmpFrame(frame.packets, packetDelayMs, concurrent);
+      if (stopped) return;
+      if (onFrame) {
+        try {
+          onFrame({
+            index,
+            total: currentFrames.length,
+            label: frame.label,
+            startedAt: Date.now(),
+          });
+        } catch (err) {
+          this.reportObserverError(err);
+        }
+      }
+    };
+
+    const scheduleNext = (): void => {
+      if (stopped || paused || !playing || timer) return;
+      const delay = Math.max(50, currentFrames[current]?.durationMs ?? frameDurationMs);
+      timer = setTimeout(() => {
+        timer = null;
+        chain = chain
+          .then(async () => {
+            if (stopped || paused || !playing) return;
+            if (current + 1 < currentFrames.length) current += 1;
+            else if (loop) current = 0;
+            else {
+              playing = false;
+              return;
+            }
+            await showFrame(current);
+            scheduleNext();
+          })
+          .catch(() => {});
+      }, delay);
+    };
+
+    await showFrame(0);
+    this.activeDisplayCleanup = cleanup;
+
+    if (currentFrames.length > 1 && autoplay) {
+      playing = true;
+      scheduleNext();
+    }
+
+    const controller: BitmapAnimationController = {
+      get frameCount() {
+        return currentFrames.length;
+      },
+      get currentIndex() {
+        return current;
+      },
+      get isPlaying() {
+        return playing && !paused && !stopped;
+      },
+      get isPaused() {
+        return paused && !stopped;
+      },
+      pause: () => {
+        if (stopped) return;
+        paused = true;
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      },
+      resume: () => {
+        if (stopped) return;
+        paused = false;
+        playing = true;
+        scheduleNext();
+      },
+      stop: async (clear = false) => {
+        const wasStopped = stopped;
+        cleanup();
+        if (!wasStopped && clear) await this.clearScreen();
+      },
+      next: () => {
+        chain = chain
+          .then(async () => {
+            if (stopped || currentFrames.length < 2) return;
+            current = (current + 1) % currentFrames.length;
+            await showFrame(current);
+            if (playing && !paused) scheduleNext();
+          })
+          .catch(() => {});
+        return chain;
+      },
+      prev: () => {
+        chain = chain
+          .then(async () => {
+            if (stopped || currentFrames.length < 2) return;
+            current = (current - 1 + currentFrames.length) % currentFrames.length;
+            await showFrame(current);
+            if (playing && !paused) scheduleNext();
+          })
+          .catch(() => {});
+        return chain;
+      },
+      goTo: (index: number) => {
+        chain = chain
+          .then(async () => {
+            if (stopped || !Number.isFinite(index)) return;
+            current = Math.max(0, Math.min(currentFrames.length - 1, Math.floor(index)));
+            await showFrame(current);
+          })
+          .catch(() => {});
+        return chain;
+      },
+      setFrames: async (nextFrames: BitmapAnimationFrame[]) => {
+        if (!Array.isArray(nextFrames) || nextFrames.length === 0) {
+          throw new Error('setFrames requires at least one frame');
+        }
+        const encoded = await Promise.all(nextFrames.map(encodeFrame));
+        currentFrames = encoded;
+        current = Math.min(current, currentFrames.length - 1);
+        if (stopped) return;
+        chain = chain
+          .then(async () => {
+            if (stopped) return;
+            await showFrame(current);
+            if (playing && !paused) scheduleNext();
+          })
+          .catch(() => {});
+        return chain;
+      },
+    };
+
+    return controller;
   }
 
   /** Sends a native NCS-formatted notification card (`0x4B`, chunked at 176 bytes). */

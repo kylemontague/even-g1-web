@@ -246,6 +246,58 @@ export interface BmpTransferProgress {
   percent: number;
 }
 
+/**
+ * One frame of a bitmap animation. `image` accepts anything `showBitmap()`
+ * accepts (canvas, image, RGBA buffer, or pre-encoded raw BMP bytes);
+ * `durationMs` overrides the animation's default frame duration, and
+ * `label` is surfaced through `onFrame` (e.g. a chord name).
+ */
+export interface BitmapAnimationFrame {
+  image: BmpImageSource;
+  durationMs?: number;
+  label?: string;
+}
+
+export interface BitmapFrameInfo {
+  /** 0-based index of the frame now on screen. */
+  index: number;
+  total: number;
+  label?: string;
+  startedAt: number;
+}
+
+export interface BitmapAnimationOptions extends BmpEncodeOptions {
+  /** Default per-frame display duration in milliseconds. Default: `1000`. Minimum: `50`. */
+  frameDurationMs?: number;
+  /** Restart from frame 0 after the last frame. Default: `false`. */
+  loop?: boolean;
+  /** Advance automatically after start. Default: `true`; `false` shows frame 0 and waits. */
+  autoplay?: boolean;
+  /** Stream each frame to both arms in parallel (~2x faster per frame). Default: `false`. */
+  concurrent?: boolean;
+  /** Inter-packet delay in milliseconds (`0`-`100`). Default: `8`. */
+  packetDelayMs?: number;
+  /** Fires once a frame is fully on screen. */
+  onFrame?: (info: BitmapFrameInfo) => void;
+}
+
+export interface BitmapAnimationController {
+  readonly frameCount: number;
+  /** 0-based index of the frame currently on screen. */
+  readonly currentIndex: number;
+  readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  /** Freezes playback on the current frame; the display keeps showing it. */
+  pause(): void;
+  resume(): void;
+  stop(clear?: boolean): Promise<void>;
+  next(): Promise<void>;
+  prev(): Promise<void>;
+  goTo(index: number): Promise<void>;
+  /** Replaces the frame list live (e.g. a song-synced chord sequence) and re-renders the current index. */
+  setFrames(frames: BitmapAnimationFrame[]): Promise<void>;
+}
+
 export interface BmpSendOptions extends BmpEncodeOptions {
   /** Inter-packet delay in milliseconds (`0`–`100`). Default: `8`. */
   packetDelayMs?: number;

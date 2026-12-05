@@ -1422,6 +1422,7 @@
                 <button type="button" role="tab" id="tab-nav" aria-selected="false" tabindex="-1">Nav &amp; Dashboard</button>
                 <button type="button" role="tab" id="tab-device" aria-selected="false" tabindex="-1">Geometry &amp; Mic</button>
                 <button type="button" role="tab" id="tab-pcm" aria-selected="false" tabindex="-1">Mic PCM</button>
+                <button type="button" role="tab" id="tab-anim" aria-selected="false" tabindex="-1">Animation (experimental)</button>
               </div>
 
               <div class="tab-panels">
@@ -2078,6 +2079,53 @@ Double-tap either temple to clear the display.</textarea>
                       <label for="g1-pcm-file-input">Decode a local .lc3 capture (16 kHz / 10 ms / 20 B)</label>
                       <input type="file" id="g1-pcm-file-input" name="pcmFileInput" accept=".lc3,.bin,application/octet-stream">
                     </div>
+                  </div>
+                </div>
+
+                <div role="tabpanel" id="panel-anim" aria-labelledby="tab-anim" hidden>
+                  <div class="panel">
+                    <h3>Bitmap Animation (experimental)</h3>
+                    <p class="field-hint">Pre-encodes a sequence of 576&times;136 1-bit frames and streams them via <code>startBitmapAnimation()</code> for e-ink style motion (~0.5&ndash;2 fps). Try a chord sequence like <code>A, C, G</code> for song-synced practice; each frame becomes one bitmap the glasses hold for the configured duration.</p>
+                    <fieldset class="control-group">
+                      <legend>Frame sequence</legend>
+                      <div class="field">
+                        <label for="g1-anim-sequence">Chord sequence (comma-separated guitar chords: A C D E Em G Am)</label>
+                        <input type="text" id="g1-anim-sequence" name="animSequence" value="A, C, G" spellcheck="false" autocomplete="off">
+                      </div>
+                      <div class="field-row" style="margin-block-start: 0.65rem;">
+                        <div class="field">
+                          <label for="g1-anim-duration">Frame duration (ms, min 50)</label>
+                          <input type="number" id="g1-anim-duration" name="animDuration" min="50" max="60000" step="50" value="1000">
+                        </div>
+                        <div class="field">
+                          <label for="g1-anim-packet-delay">Packet delay (ms, 0&ndash;100)</label>
+                          <input type="number" id="g1-anim-packet-delay" name="animPacketDelay" min="0" max="100" step="1" value="8">
+                        </div>
+                      </div>
+                      <div class="choice-row" style="margin-block-start: 0.5rem;">
+                        <input type="checkbox" id="g1-anim-loop" name="animLoop" checked>
+                        <label for="g1-anim-loop">Loop continuously</label>
+                      </div>
+                      <div class="choice-row">
+                        <input type="checkbox" id="g1-anim-concurrent" name="animConcurrent">
+                        <label for="g1-anim-concurrent">Stream both arms concurrently (untested on hardware)</label>
+                      </div>
+                    </fieldset>
+                    <div class="form-actions" style="margin-block-start: 0.65rem;">
+                      <button type="button" class="btn btn-primary" id="g1-anim-start">Start Animation</button>
+                      <button type="button" class="btn" id="g1-anim-pause" disabled>Pause</button>
+                      <button type="button" class="btn" id="g1-anim-prev" disabled>&larr; Prev</button>
+                      <button type="button" class="btn" id="g1-anim-next" disabled>Next &rarr;</button>
+                      <button type="button" class="btn" id="g1-anim-restart" disabled>Restart</button>
+                      <button type="button" class="btn" id="g1-anim-stop" disabled>Stop</button>
+                    </div>
+                    <div class="stat-grid" aria-live="polite">
+                      <div class="stat-chip">State: <strong id="g1-anim-state">idle</strong></div>
+                      <div class="stat-chip">Frames: <strong id="g1-anim-total">&mdash;</strong></div>
+                      <div class="stat-chip">Index: <strong id="g1-anim-index">&mdash;</strong></div>
+                      <div class="stat-chip">Label: <strong id="g1-anim-label">&mdash;</strong></div>
+                    </div>
+                    <canvas id="g1-anim-preview" class="draw-canvas" width="576" height="136" aria-label="Animation frame preview" style="margin-block-start: 0.75rem;"></canvas>
                   </div>
                 </div>
               </div>
@@ -3490,6 +3538,9 @@ Double-tap either temple to clear the display.</textarea>
         await activeNav.stop();
         activeNav = null;
       }
+      if (activeAnim) {
+        await stopActiveAnim(false);
+      }
       sessionControls.hidden = true;
       pagerBar.hidden = true;
       scrollerBar.hidden = true;
@@ -3855,6 +3906,9 @@ Double-tap either temple to clear the display.</textarea>
         await stopPcmLiveText(false);
         await clearPrimedPcmDisplay();
         updatePcmUI(false);
+      }
+      if (activeAnim) {
+        await stopActiveAnim(true);
       }
       client.disconnect();
       renderHudMirrorFromInputs();
@@ -6138,6 +6192,230 @@ Double-tap either temple to clear the display.</textarea>
       }
     });
 
+    // --- Bitmap Animation (experimental) ---
+    const animSeqInput = document.getElementById('g1-anim-sequence');
+    const animDurationInput = document.getElementById('g1-anim-duration');
+    const animPacketDelayInput = document.getElementById('g1-anim-packet-delay');
+    const animLoopCheckbox = document.getElementById('g1-anim-loop');
+    const animConcurrentCheckbox = document.getElementById('g1-anim-concurrent');
+    const animStartBtn = document.getElementById('g1-anim-start');
+    const animPauseBtn = document.getElementById('g1-anim-pause');
+    const animPrevBtn = document.getElementById('g1-anim-prev');
+    const animNextBtn = document.getElementById('g1-anim-next');
+    const animRestartBtn = document.getElementById('g1-anim-restart');
+    const animStopBtn = document.getElementById('g1-anim-stop');
+    const animStateEl = document.getElementById('g1-anim-state');
+    const animTotalEl = document.getElementById('g1-anim-total');
+    const animIndexEl = document.getElementById('g1-anim-index');
+    const animLabelEl = document.getElementById('g1-anim-label');
+    const animPreviewCanvas = document.getElementById('g1-anim-preview');
+    const animPreviewCtx = animPreviewCanvas.getContext('2d');
+
+    let activeAnim = null;
+    let animFrames = [];
+
+    const CHORD_SHAPES = {
+      A: 'x02220',
+      Am: 'x02210',
+      C: 'x32010',
+      D: 'xx0232',
+      E: '022100',
+      Em: '022000',
+      G: '320003',
+    };
+
+    function drawChordFrame(name) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 576;
+      canvas.height = 136;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+
+      ctx.font = 'bold 64px monospace';
+      ctx.fillText(name, 20, canvas.height / 2);
+
+      const shape = CHORD_SHAPES[name];
+      const gridX = 280;
+      const gridY = 46;
+      const stringGap = 40;
+      const fretGap = 24;
+      ctx.font = 'bold 14px monospace';
+      if (shape) {
+        ctx.lineWidth = 2;
+        for (let s = 0; s < 6; s += 1) {
+          ctx.beginPath();
+          ctx.moveTo(gridX + s * stringGap, gridY);
+          ctx.lineTo(gridX + s * stringGap, gridY + 4 * fretGap);
+          ctx.stroke();
+        }
+        for (let f = 0; f <= 4; f += 1) {
+          ctx.beginPath();
+          ctx.moveTo(gridX, gridY + f * fretGap);
+          ctx.lineTo(gridX + 5 * stringGap, gridY + f * fretGap);
+          ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        for (let s = 0; s < 6; s += 1) {
+          const marker = shape[s];
+          const cx = gridX + s * stringGap;
+          if (marker === 'x' || marker === '0') {
+            ctx.fillText(marker === '0' ? 'o' : 'x', cx, gridY - 18);
+          } else {
+            const fret = Number.parseInt(marker, 10);
+            ctx.beginPath();
+            ctx.arc(cx, gridY + (fret - 0.5) * fretGap, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.textAlign = 'start';
+        for (let f = 1; f <= 4; f += 1) {
+          ctx.fillText(String(f), gridX - 18, gridY + (f - 0.5) * fretGap);
+        }
+      } else {
+        ctx.fillText('no shape', gridX, canvas.height / 2);
+      }
+      return canvas;
+    }
+
+    function buildChordFrames(seqText) {
+      const names = (seqText || '')
+        .split(',')
+        .map((part) => part.trim().toUpperCase())
+        .filter(Boolean);
+      if (names.length === 0) {
+        throw new Error('Enter at least one chord, e.g. "A, C, G"');
+      }
+      const supported = Object.keys(CHORD_SHAPES).join(', ');
+      return names.map((name) => {
+        if (!CHORD_SHAPES[name]) {
+          throw new Error(`Unknown chord "${name}" (supported: ${supported})`);
+        }
+        return { image: drawChordFrame(name), label: name };
+      });
+    }
+
+    function drawAnimPreview(frame) {
+      animPreviewCtx.fillStyle = '#000000';
+      animPreviewCtx.fillRect(0, 0, animPreviewCanvas.width, animPreviewCanvas.height);
+      animPreviewCtx.strokeStyle = '#ffffff';
+      animPreviewCtx.fillStyle = '#ffffff';
+      if (frame && frame.image) {
+        animPreviewCtx.drawImage(frame.image, 0, 0);
+      } else {
+        animPreviewCtx.font = 'bold 14px monospace';
+        animPreviewCtx.textBaseline = 'middle';
+        animPreviewCtx.fillText('Preview: connect the glasses and start the animation', 16, animPreviewCanvas.height / 2);
+      }
+    }
+
+    function setAnimState(text) {
+      animStateEl.textContent = text;
+    }
+
+    function updateAnimControls() {
+      const has = Boolean(activeAnim);
+      animPauseBtn.disabled = !has;
+      animPrevBtn.disabled = !has;
+      animNextBtn.disabled = !has;
+      animRestartBtn.disabled = !has;
+      animStopBtn.disabled = !has;
+      if (!has) {
+        animPauseBtn.textContent = 'Pause';
+        animTotalEl.textContent = '\u2014';
+        animIndexEl.textContent = '\u2014';
+        animLabelEl.textContent = '\u2014';
+      }
+    }
+
+    function handleAnimFrame(info) {
+      animTotalEl.textContent = String(info.total);
+      animIndexEl.textContent = `${info.index + 1}/${info.total}`;
+      animLabelEl.textContent = info.label ?? '\u2014';
+      drawAnimPreview(animFrames[info.index]);
+    }
+
+    async function stopActiveAnim(clear) {
+      if (!activeAnim) return;
+      const anim = activeAnim;
+      activeAnim = null;
+      updateAnimControls();
+      try {
+        await anim.stop(clear);
+      } catch (err) {
+        logEvent('animation error', err instanceof Error ? err.message : String(err));
+      }
+      setAnimState('idle');
+    }
+
+    animStartBtn.addEventListener('click', async () => {
+      if (client.connectionState.status === 'disconnected') {
+        logEvent('animation', 'Connect an arm (or both) before starting the animation');
+        return;
+      }
+      let frames;
+      try {
+        frames = buildChordFrames(animSeqInput.value);
+      } catch (err) {
+        logEvent('animation error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      await stopActiveAnim(false);
+      animFrames = frames;
+      drawAnimPreview(frames[0]);
+      setAnimState('starting');
+      logEvent('startBitmapAnimation', `Streaming ${frames.length}-frame sequence: ${frames.map((frame) => frame.label).join(' \u2192 ')}`);
+      try {
+        activeAnim = await client.startBitmapAnimation(frames, {
+          frameDurationMs: Number(animDurationInput.value) || 1000,
+          packetDelayMs: Number(animPacketDelayInput.value) || 0,
+          loop: animLoopCheckbox.checked,
+          concurrent: animConcurrentCheckbox.checked,
+          onFrame: handleAnimFrame,
+        });
+        setAnimState('playing');
+        updateAnimControls();
+        logEvent('startBitmapAnimation', `Animation running (${activeAnim.frameCount} frames, ${animLoopCheckbox.checked ? 'looping' : 'single pass'})`);
+      } catch (err) {
+        setAnimState('error');
+        updateAnimControls();
+        logEvent('animation error', err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    animPauseBtn.addEventListener('click', () => {
+      if (!activeAnim) return;
+      if (activeAnim.isPaused) {
+        activeAnim.resume();
+        animPauseBtn.textContent = 'Pause';
+        setAnimState('playing');
+      } else {
+        activeAnim.pause();
+        animPauseBtn.textContent = 'Resume';
+        setAnimState('paused');
+      }
+    });
+
+    animPrevBtn.addEventListener('click', () => {
+      if (activeAnim) void activeAnim.prev();
+    });
+
+    animNextBtn.addEventListener('click', () => {
+      if (activeAnim) void activeAnim.next();
+    });
+
+    animRestartBtn.addEventListener('click', () => {
+      if (activeAnim) void activeAnim.goTo(0);
+    });
+
+    animStopBtn.addEventListener('click', () => {
+      logEvent('animation', 'Stopping animation');
+      void stopActiveAnim(true);
+    });
+
     // --- PWA Service Worker & Install Button ---
     if (window.isSecureContext && 'serviceWorker' in navigator) {
       void navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -6188,6 +6466,7 @@ Double-tap either temple to clear the display.</textarea>
     }
 
     drawFlowchartPreset();
+    drawAnimPreview(null);
     resetPcmWaveform();
     initPcmLanguageDefault();
     updatePcmOutputModeUI();
