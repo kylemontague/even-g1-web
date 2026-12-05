@@ -337,6 +337,33 @@ For high-contrast geometric overlays, instrumentation, or schematic wireframes d
 await g1.showBitmap(vectorCanvas, { dither: 'none', threshold: 128, padding: 0, offsetY: 0 });
 ```
 
+#### Recipe: E-ink Style Bitmap Animation (experimental)
+
+At ~0.5–2 fps, streaming a sequence of full-frame bitmaps gives slow, e-ink style motion — chord charts, metronome cues, timed hints. `startBitmapAnimation()` pre-encodes every frame up front so frame changes cost only the BLE transfer (~0.5 s concurrent / ~1 s sequential), then holds each frame for its duration:
+
+```ts
+const frames = [chordA, chordC, chordG].map((canvas, i) => ({
+  image: canvas,            // 576x136 <canvas>, image, or raw BMP
+  label: ['A', 'C', 'G'][i],
+  durationMs: 4_000,        // optional per-frame hold time
+}));
+
+const anim = await g1.startBitmapAnimation(frames, {
+  frameDurationMs: 1_000,   // default hold time (min 50)
+  loop: true,
+  concurrent: true,         // opt-in parallel streaming to both arms
+  onFrame: ({ index, total, label }) => console.log(`${index + 1}/${total}: ${label}`),
+});
+
+anim.pause();               // freezes the hold timer (in-flight frame completes)
+anim.resume();
+await anim.next();          // manual stepping (also prev(), goTo(index))
+await anim.setFrames(newFrames); // live sequence swap (e.g. MIDI/song sync)
+await anim.stop(true);      // optionally clear the display
+```
+
+Any other display session, mode switch, or `disconnect()` cancels the animation. Try the Playground's **Animation (experimental)** tab for a guitar-chord sequence demo with transport controls and frame-rate tuning.
+
 #### Recipe: Hold-to-Talk Assistant (`0xF5 0x17`/`0x18`)
 
 When disconnected from the Even phone app, the left temple long-press forwards `longPressStart` / `longPressEnd` directly to the connected browser (`setLongPressEnabled(true)` via `0x26 sub 0x07`). Pair it with `Lc3StreamDecoder` and `startLiveText()` for push-to-talk voice capture:
@@ -393,6 +420,7 @@ import { Lc3StreamDecoder, Lc3Decoder, Lc3Encoder } from 'even-g1-web/lc3';
 | `matchTeleprompterProgress` | `matchTeleprompterProgress(spokenText, lines, currentIndex, options?): number` | Pure fuzzy word-overlap helper (exported from root & `/protocol`) returning the forward line index to jump to. |
 | `createCountdownHeader` | `createCountdownHeader(options?: CountdownHeaderOptions): CountdownHeaderFn` | Builds a `headerLine` countdown renderer (`'10min'` minute ticks, then `'2:55'`, `'2:50'`, ... stepped every `secondsStepSeconds` = `5`s below 3 minutes). |
 | `showBitmap` | `showBitmap(source: BmpImageSource, options?: BmpSendOptions): Promise<void>` | Converts a canvas, image, RGBA buffer, or raw BMP to 576×136 1-bit monochrome BMP (default `padding: 12`, `offsetY: 12`; pass `0` for full-bleed) and streams `0x15` → `0x20` → `0x16` CRC32-XZ. Pass `concurrent: true` to stream to both arms in parallel (~2× faster); default is sequential until validated on hardware. |
+| `startBitmapAnimation` | `startBitmapAnimation(frames: BitmapAnimationFrame[], options?: BitmapAnimationOptions): Promise<BitmapAnimationController>` | Experimental e-ink style animation: pre-encodes every frame's `0x15` packet set, then streams them in sequence, holding each for `frameDurationMs` (default `1000`, min `50`; per-frame override via `durationMs`). Supports `loop`, `autoplay`, opt-in `concurrent` streaming, `packetDelayMs`, `onFrame` callbacks (with `label`), and live control via the returned controller (`pause()`, `resume()`, `next()`, `prev()`, `goTo()`, `setFrames()`, `stop(clear?)`). Cancels automatically on mode switch or `disconnect()`. |
 | `sendNotification` | `sendNotification(notification: G1Notification): Promise<void>` | Sends a native NCS notification (`0x4B`) chunked at 176 UTF-8 bytes. |
 | `setNotificationWhitelist` | `setNotificationWhitelist(apps: AppWhitelistEntry[]): Promise<void>` | Updates allowed notification app entries (`0x04`). |
 | `setNotificationAutoDisplay` | `setNotificationAutoDisplay(mode: number, staySeconds?: number): Promise<void>` | Configures notification banner auto-display mode and dwell duration (`0x4F`). |

@@ -674,6 +674,95 @@ test('showBitmap concurrent flag streams to both arms in parallel', async () => 
   }
 });
 
+test('startBitmapAnimation advances frames, supports pause/resume, stepping, and stop', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client();
+  const frameEvents = [];
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const makeFrame = (v) => {
+      const rgba = new Uint8ClampedArray(576 * 136 * 4);
+      for (let i = 0; i < rgba.length; i += 4) rgba[i] = v;
+      return { image: { data: rgba, width: 576, height: 136 }, label: `F${v}` };
+    };
+
+    const anim = await client.startBitmapAnimation(
+      [makeFrame(10), makeFrame(60), makeFrame(120)],
+      { frameDurationMs: 80, packetDelayMs: 0, onFrame: (info) => frameEvents.push(info) },
+    );
+    assert.equal(anim.frameCount, 3);
+    assert.equal(anim.currentIndex, 0);
+    assert.equal(anim.isPlaying, true);
+    assert.equal(frameEvents[0].label, 'F10');
+
+    await new Promise((r) => setTimeout(r, 400));
+    assert.ok(anim.currentIndex >= 1, `expected playback to advance, got ${anim.currentIndex}`);
+
+    anim.pause();
+    assert.equal(anim.isPaused, true);
+    const writesAtPause = leftDev.writesWithoutResponse.length;
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(leftDev.writesWithoutResponse.length, writesAtPause, 'paused animation must not stream');
+
+    await anim.prev();
+    assert.ok(anim.currentIndex >= 0);
+    assert.equal(anim.isPlaying, false);
+
+    anim.resume();
+    assert.equal(anim.isPlaying, true);
+    await new Promise((r) => setTimeout(r, 250));
+    assert.ok(leftDev.writesWithoutResponse.length > writesAtPause, 'resumed animation streams again');
+
+    await anim.stop(true);
+    assert.equal(anim.isPlaying, false);
+    const clearWrites = leftDev.writesWithoutResponse.filter((w) => w[0] === OPCODE.CLEAR_EXIT).length;
+    assert.ok(clearWrites >= 1, 'expected clear screen on stop(true)');
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
+test('startBitmapAnimation loops, jumps via goTo, and supports live setFrames', async () => {
+  const { leftDev, rightDev } = createConnectedPair();
+  const client = new EvenG1Client();
+
+  try {
+    await pairBothArms(client, leftDev, rightDev);
+    const makeFrame = (v) => {
+      const rgba = new Uint8ClampedArray(576 * 136 * 4);
+      for (let i = 0; i < rgba.length; i += 4) rgba[i] = v;
+      return { image: { data: rgba, width: 576, height: 136 }, label: `F${v}` };
+    };
+
+    const anim = await client.startBitmapAnimation(
+      [makeFrame(10), makeFrame(60)],
+      { frameDurationMs: 60, packetDelayMs: 0, loop: true },
+    );
+
+    await new Promise((r) => setTimeout(r, 450));
+    const endWrites = leftDev.writesWithoutResponse.filter((w) => w[0] === OPCODE.BMP_END).length;
+    assert.ok(endWrites >= 4, `expected looping frame stream, got ${endWrites} frames`);
+
+    await anim.goTo(0);
+    assert.equal(anim.currentIndex, 0);
+
+    await anim.setFrames([makeFrame(200), makeFrame(210), makeFrame(220)]);
+    assert.equal(anim.frameCount, 3);
+    assert.ok(anim.currentIndex <= 2);
+    anim.pause();
+    const before = anim.currentIndex;
+    await anim.next();
+    assert.equal(anim.currentIndex, (before + 1) % 3);
+
+    await anim.stop(true);
+  } finally {
+    client.disconnect();
+    restoreNavigator();
+  }
+});
+
 test('notifications, quick notes, geometry two-step commit, dashboard, settings, navigation, and raw command', async () => {
   const { leftDev, rightDev } = createConnectedPair();
   const client = new EvenG1Client();
