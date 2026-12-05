@@ -1016,8 +1016,8 @@ export class EvenG1Client {
       : 8;
 
     await this.enqueueTx(async () => {
-      for (const side of ['left', 'right'] as const) {
-        if (!this.arms[side]?.device.gatt?.connected) continue;
+      const sendSide = async (side: ArmSide): Promise<void> => {
+        if (!this.arms[side]?.device.gatt?.connected) return;
 
         for (let i = 0; i < dataPackets.length; i++) {
           await this.writeArm(side, dataPackets[i]);
@@ -1045,6 +1045,13 @@ export class EvenG1Client {
         const crcAck = this.waitForAck(side, OPCODE.BMP_CRC, 2000);
         await this.writeArm(side, crcPacket);
         await crcAck;
+      };
+
+      if (options.concurrent) {
+        await Promise.all([sendSide('left'), sendSide('right')]);
+      } else {
+        await sendSide('left');
+        await sendSide('right');
       }
     });
   }

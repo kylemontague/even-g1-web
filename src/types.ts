@@ -251,6 +251,14 @@ export interface BmpSendOptions extends BmpEncodeOptions {
   packetDelayMs?: number;
   /** Optional per-packet progress callback during 0x15 transfer. */
   onProgress?: (progress: BmpTransferProgress) => void;
+  /**
+   * Stream the bitmap to both arms at the same time instead of left-then-right
+   * sequence. Each arm keeps its own strictly sequential write loop (per-GATT
+   * connection rules), but the two streams overlap, roughly halving wall time.
+   * The arms share the Bluetooth radio, so per-stream pacing becomes slightly
+   * less even. Defaults to `false` (sequential) until validated on hardware.
+   */
+  concurrent?: boolean;
 }
 
 export interface G1Notification {
